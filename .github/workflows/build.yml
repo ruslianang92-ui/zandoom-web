@@ -32,7 +32,7 @@ jobs:
           git clone -q --depth 1 -b v1.5.6 https://github.com/facebook/zstd.git
           git clone -q --depth 1 -b openssl-3.0.15 https://github.com/openssl/openssl.git
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libssl-dev libzstd-dev zlib1g-dev libbz2-dev
+          sudo apt-get install -y -qq libssl-dev libzstd-dev zlib1g-dev libbz2-dev libsdl1.2-dev
 
       - name: Alat host dan zandronum.pk3
         run: |
