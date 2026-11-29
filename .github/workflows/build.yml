@@ -29,12 +29,16 @@ jobs:
           git fetch -q --depth 1 https://github.com/TorrSamaho/zandronum.git "$ZAN_COMMIT"
           git checkout -q FETCH_HEAD
           # lemon di-import dari build host: perintah POST_BUILD-nya hanya untuk build host
+          # Emscripten sudah punya strlwr
+          sed -i 's/^static inline char \*strlwr(char \*str)$/#ifdef __EMSCRIPTEN__\n#include <string.h>\n#else\nstatic inline char *strlwr(char *str)/; /^static inline char \*strlwr/,/^}/ s/^}$/}\n#endif/' src/sdl/i_system.h
           # output_sdl hanya untuk suara dan butuh FMOD
           sed -i 's/if ( NOT SERVERONLY )/if ( NOT SERVERONLY AND NOT NO_SOUND )/' CMakeLists.txt
           sed -i '/^endif( NOT CMAKE_CROSSCOMPILING )/d' tools/lemon/CMakeLists.txt
           printf '\nendif( NOT CMAKE_CROSSCOMPILING )\n' >> tools/lemon/CMakeLists.txt
           cd ..
           git clone -q --depth 1 -b v1.5.6 https://github.com/facebook/zstd.git
+          git clone -q https://github.com/void-linux/musl-fts.git
+          git -C musl-fts checkout -q 0bde52df588e8969879a2cae51c3a4774ec62472
           git clone -q --depth 1 -b openssl-3.0.15 https://github.com/openssl/openssl.git
           sudo apt-get update -qq
           sudo apt-get install -y -qq libssl-dev libzstd-dev zlib1g-dev libbz2-dev libsdl1.2-dev
@@ -60,6 +64,11 @@ jobs:
              no-shared no-dso no-engine no-tests --prefix="$P" --libdir=lib && make -j4 build_libs && make install_dev) \
              > logs/3-openssl.log 2>&1 || { tail -50 logs/3-openssl.log; exit 1; }
 
+          # fts.h tidak ada di libc Emscripten
+          printf '#define HAVE_DECL_MAX 1\n#define HAVE_DECL_UINTMAX_MAX 1\n#define HAVE_DIRFD 1\n' > musl-fts/config.h
+          emcc -O2 -Imusl-fts -c musl-fts/fts.c -o fts.o 2>&1 | tee logs/3-fts.log
+          emar rcs "$P/lib/libfts.a" fts.o && cp musl-fts/fts.h "$P/include/"
+
       - name: Konfigurasi engine
         run: |
           set -o pipefail
@@ -73,12 +82,24 @@ jobs:
             -DOPENSSL_ROOT_DIR="$P" -DOPENSSL_INCLUDE_DIR="$P/include" \
             -DOPENSSL_CRYPTO_LIBRARY="$P/lib/libcrypto.a" -DOPENSSL_SSL_LIBRARY="$P/lib/libssl.a" \
             -DZSTD_INCLUDE_DIR="$P/include" -DZSTD_LIBRARY="$P/lib/libzstd.a" \
+            -DCMAKE_C_FLAGS="-I$P/include -fexceptions" -DCMAKE_CXX_FLAGS="-I$P/include -fexceptions" \
+            -DCMAKE_EXE_LINKER_FLAGS="$P/lib/libfts.a -fexceptions -sUSE_SDL=1 -sALLOW_MEMORY_GROWTH=1 -sFORCE_FILESYSTEM=1" \
             -DCMAKE_FIND_ROOT_PATH="$P" 2>&1 | tee logs/4-configure.log
 
       - name: Kompilasi engine
         run: |
           set -o pipefail
           cmake --build web --target zdoom -j4 -- -k 2>&1 | tee logs/5-compile.log
+
+      - name: Unggah hasil
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-web
+          path: |
+            web/zandronum*
+            web/**/zandronum*.js
+            web/**/zandronum*.wasm
+            native/zandronum.pk3
 
       - name: Simpan log
         if: always()
