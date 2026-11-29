@@ -30,7 +30,7 @@ jobs:
           git checkout -q FETCH_HEAD
           # lemon di-import dari build host: perintah POST_BUILD-nya hanya untuk build host
           # Emscripten sudah punya strlwr
-          sed -i 's/^static inline char \*strlwr(char \*str)$/#ifdef __EMSCRIPTEN__\n#include <string.h>\n#else\nstatic inline char *strlwr(char *str)/; /^static inline char \*strlwr/,/^}/ s/^}$/}\n#endif/' src/sdl/i_system.h
+          perl -0pi -e 's/(static inline char \*strlwr\(char \*str\).*?\n\}[ \t\r]*\n)/#ifdef __EMSCRIPTEN__\n#include <string.h>\n#else\n$1#endif\n/s' src/sdl/i_system.h
           # output_sdl hanya untuk suara dan butuh FMOD
           sed -i 's/if ( NOT SERVERONLY )/if ( NOT SERVERONLY AND NOT NO_SOUND )/' CMakeLists.txt
           sed -i '/^endif( NOT CMAKE_CROSSCOMPILING )/d' tools/lemon/CMakeLists.txt
