@@ -1,0 +1,1 @@
+{ "name": "zan-web", "private": true, "scripts": { "start": "node helper.js", "test": "node --test" } }

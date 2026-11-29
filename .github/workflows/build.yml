@@ -1,0 +1,89 @@
+name: build
+on:
+  push:
+    branches: [porting-awal]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # hanya untuk menaruh log di branch build-logs
+
+env:
+  ZAN_COMMIT: bdd0f7beb43d9786cc13502395f60aa84d34e28d
+
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tes helper
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: mkdir -p logs && set -o pipefail && node --test 2>&1 | tee logs/0-test.log
+
+      - name: Ambil source
+        run: |
+          git init -q zan && cd zan
+          git fetch -q --depth 1 https://github.com/TorrSamaho/zandronum.git "$ZAN_COMMIT"
+          git checkout -q FETCH_HEAD
+          cd ..
+          git clone -q --depth 1 -b v1.5.6 https://github.com/facebook/zstd.git
+          git clone -q --depth 1 -b openssl-3.0.15 https://github.com/openssl/openssl.git
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libssl-dev libzstd-dev zlib1g-dev libbz2-dev
+
+      - name: Alat host dan zandronum.pk3
+        run: |
+          set -o pipefail
+          cmake -S zan -B native -DCMAKE_BUILD_TYPE=Release -DSERVERONLY=ON 2>&1 | tee logs/1-native.log
+          cmake --build native --target pk3 -j4 2>&1 | tee -a logs/1-native.log
+
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+
+      - name: Dependensi WebAssembly
+        run: |
+          set -o pipefail
+          P="$PWD/prefix"
+          (emcmake cmake -S zstd/build/cmake -B zstd-build -DCMAKE_BUILD_TYPE=Release \
+             -DCMAKE_INSTALL_PREFIX="$P" -DZSTD_BUILD_SHARED=OFF -DZSTD_BUILD_PROGRAMS=OFF \
+             -DZSTD_MULTITHREAD_SUPPORT=OFF && cmake --build zstd-build -j4 --target install) 2>&1 | tee logs/2-zstd.log
+          (cd openssl && CC=emcc AR=emar RANLIB=emranlib ./Configure linux-generic32 no-asm no-threads \
+             no-shared no-dso no-engine no-tests --prefix="$P" --libdir=lib && make -j4 build_libs && make install_dev) \
+             > logs/3-openssl.log 2>&1 || { tail -50 logs/3-openssl.log; exit 1; }
+
+      - name: Konfigurasi engine
+        run: |
+          set -o pipefail
+          P="$PWD/prefix"
+          embuilder build sdl
+          SYS="$(em-config CACHE)/sysroot"
+          emcmake cmake -S zan -B web -DCMAKE_BUILD_TYPE=Release \
+            -DIMPORT_EXECUTABLES="$PWD/native/ImportExecutables.cmake" \
+            -DNO_ASM=ON -DNO_SOUND=ON -DNO_GL=ON -DNO_GTK=ON -DRELEASE_WITH_DEBUG_FILE=OFF \
+            -DFORCE_INTERNAL_ZLIB=ON -DFORCE_INTERNAL_BZIP2=ON -DFORCE_INTERNAL_JPEG=ON \
+            -DSDL_INCLUDE_DIR="$SYS/include/SDL" -DSDL_LIBRARY=-lSDL \
+            -DOPENSSL_ROOT_DIR="$P" -DOPENSSL_INCLUDE_DIR="$P/include" \
+            -DOPENSSL_CRYPTO_LIBRARY="$P/lib/libcrypto.a" -DOPENSSL_SSL_LIBRARY="$P/lib/libssl.a" \
+            -DZSTD_INCLUDE_DIR="$P/include" -DZSTD_LIBRARY="$P/lib/libzstd.a" \
+            -DCMAKE_FIND_ROOT_PATH="$P" 2>&1 | tee logs/4-configure.log
+
+      - name: Kompilasi engine
+        run: |
+          set -o pipefail
+          cmake --build web --target zdoom -j4 -- -k 2>&1 | tee logs/5-compile.log
+
+      - name: Simpan log
+        if: always()
+        run: |
+          echo "commit=$GITHUB_SHA run=$GITHUB_RUN_ID status=${{ job.status }}" > logs/status.txt
+          for f in logs/*.log; do
+            if [ "$(stat -c%s "$f")" -gt 1000000 ]; then tail -c 1000000 "$f" > t && mv t "$f"; fi
+          done
+          cd logs && git init -q -b build-logs
+          git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git add . && git commit -qm "log build $GITHUB_RUN_ID"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" build-logs
