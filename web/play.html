@@ -35,6 +35,9 @@
       const pk3 = new Uint8Array(await res.arrayBuffer());
       log('Memuat engine...');
       const game = await createZandronum({ canvas: $('canvas'), print: log, printErr: log });
+      // Engine butuh folder config; tanpa ini berhenti dengan "Failed to create ~/.config".
+      for (const d of ['/home/web_user/.config/zandronum', '/.config/zandronum', '/~/.config/zandronum'])
+        try { game.FS.mkdirTree(d); } catch (e) {}
       game.FS.mkdir('/game');
       game.FS.writeFile('/game/doom2.wad', wad);
       game.FS.writeFile('/game/zandronum.pk3', pk3);
