@@ -1,0 +1,173 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5e86bbb..8bcc809 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -263,7 +263,7 @@ endif ( NOT NO_SOUND )
+ 
+ if( NOT WIN32 AND NOT APPLE )
+ 	# [BB] We don't need output_sdl (only used for sound), if we are just building the server.
+-	if ( NOT SERVERONLY )
++	if ( NOT SERVERONLY AND NOT NO_SOUND )
+ 		add_subdirectory( output_sdl )
+ 	endif ( NOT SERVERONLY )
+ endif( NOT WIN32 AND NOT APPLE )
+diff --git a/src/d_main.cpp b/src/d_main.cpp
+index b5fea27..a4d5dd8 100644
+--- a/src/d_main.cpp
++++ b/src/d_main.cpp
+@@ -1272,6 +1272,10 @@ void D_ErrorCleanup ()
+ //
+ //==========================================================================
+ 
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++#endif
++
+ void D_DoomLoop ()
+ {
+ 	int lasttic = 0;
+@@ -1375,6 +1379,10 @@ void D_DoomLoop ()
+ 			}
+ 			D_ErrorCleanup ();
+ 		}
++#ifdef __EMSCRIPTEN__
++		// Kembalikan kendali ke browser supaya layar digambar dan input diterima.
++		emscripten_sleep (0);
++#endif
+ 	}
+ }
+ 
+diff --git a/src/sdl/hardware.cpp b/src/sdl/hardware.cpp
+index 47f5410..57d11c9 100644
+--- a/src/sdl/hardware.cpp
++++ b/src/sdl/hardware.cpp
+@@ -255,7 +255,7 @@ void I_ClosestResolution (int *width, int *height, int bits)
+ EXTERN_CVAR(Int, vid_maxfps);
+ EXTERN_CVAR(Bool, cl_capfps);
+ 
+-#ifndef __APPLE__
++#if !defined(__APPLE__) && !defined(__EMSCRIPTEN__)
+ Semaphore FPSLimitSemaphore;
+ 
+ static void FPSLimitNotify(sigval val)
+diff --git a/src/sdl/i_main.cpp b/src/sdl/i_main.cpp
+index d211c7d..8734d13 100644
+--- a/src/sdl/i_main.cpp
++++ b/src/sdl/i_main.cpp
+@@ -242,7 +242,7 @@ void I_ShutdownJoysticks();
+ 
+ int main (int argc, char **argv)
+ {
+-#if !defined (__APPLE__)
++#if !defined (__APPLE__) && !defined (__EMSCRIPTEN__)
+ 	{
+ 		int s[4] = { SIGSEGV, SIGILL, SIGFPE, SIGBUS };
+ 		cc_install_handlers(argc, argv, 4, s, GAMENAMELOWERCASE "-crash.log", DoomSpecificInfo);
+diff --git a/src/sdl/i_system.cpp b/src/sdl/i_system.cpp
+index bca8189..6eaeb3e 100644
+--- a/src/sdl/i_system.cpp
++++ b/src/sdl/i_system.cpp
+@@ -152,6 +152,10 @@ static DWORD sig_start;
+ 
+ void I_SelectTimer();
+ 
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++#endif
++
+ // [RH] Returns time in milliseconds
+ unsigned int I_MSTime (void)
+ {
+@@ -211,7 +215,11 @@ int I_WaitForTicPolled (int prevtic)
+ 
+ 	assert (TicFrozen == 0);
+     while ((time = I_GetTimePolled(false)) <= prevtic)
+-		;
++	{
++#ifdef __EMSCRIPTEN__
++		emscripten_sleep (1);
++#endif
++	}
+ 
+     return time;
+ }
+@@ -281,6 +289,13 @@ void I_HandleAlarm (int sig)
+ //
+ void I_SelectTimer()
+ {
++#ifdef __EMSCRIPTEN__
++	// Browser tidak punya sinyal timer: pakai versi polling.
++	I_GetTime = I_GetTimePolled;
++	I_FreezeTime = I_FreezeTimePolled;
++	I_WaitForTic = I_WaitForTicPolled;
++	return;
++#endif
+ 	SEMAPHORE_INIT(timerWait, 0, 0)
+ #ifndef __sun
+ 	signal(SIGALRM, I_HandleAlarm);
+@@ -329,7 +344,11 @@ void I_WaitVBL (int count)
+ {
+     // I_WaitVBL is never used to actually synchronize to the
+     // vertical blank. Instead, it's used for delay purposes.
++#ifdef __EMSCRIPTEN__
++    emscripten_sleep (1000 * count / 70);
++#else
+     usleep (1000000 * count / 70);
++#endif
+ }
+ 
+ //
+diff --git a/src/sdl/i_system.h b/src/sdl/i_system.h
+index f0d3999..3f90236 100644
+--- a/src/sdl/i_system.h
++++ b/src/sdl/i_system.h
+@@ -152,6 +152,9 @@ int I_FindAttr (findstate_t *fileinfo);
+ #define FA_DIREC	8
+ #define FA_ARCH		16
+ 
++#ifdef __EMSCRIPTEN__
++#include <string.h>
++#else
+ static inline char *strlwr(char *str)
+ {
+ 	char *ptr = str;
+@@ -162,5 +165,6 @@ static inline char *strlwr(char *str)
+ 	}
+ 	return str;
+ }
++#endif
+ 
+ #endif
+diff --git a/src/sdl/sdlvideo.cpp b/src/sdl/sdlvideo.cpp
+index 8e6d640..837c2bb 100644
+--- a/src/sdl/sdlvideo.cpp
++++ b/src/sdl/sdlvideo.cpp
+@@ -402,7 +402,7 @@ void SDLFB::Update ()
+ 
+ 	DrawRateStuff ();
+ 
+-#ifndef __APPLE__
++#if !defined(__APPLE__) && !defined(__EMSCRIPTEN__)
+ 	if(vid_maxfps && !cl_capfps)
+ 	{
+ 		SEMAPHORE_WAIT(FPSLimitSemaphore)
+diff --git a/tools/lemon/CMakeLists.txt b/tools/lemon/CMakeLists.txt
+index 8fc99ac..e168d9b 100644
+--- a/tools/lemon/CMakeLists.txt
++++ b/tools/lemon/CMakeLists.txt
+@@ -3,7 +3,6 @@ if( NOT CMAKE_CROSSCOMPILING )
+ 
+ 	add_executable( lemon lemon.c )
+ 	set( CROSS_EXPORTS ${CROSS_EXPORTS} lemon PARENT_SCOPE )
+-endif( NOT CMAKE_CROSSCOMPILING )
+ 
+ # Lemon wants lempar.c in its directory
+ if( NOT NO_GENERATOR_EXPRESSIONS )
+@@ -15,4 +14,5 @@ else( NOT NO_GENERATOR_EXPRESSIONS )
+ add_custom_command( TARGET lemon
+ 	POST_BUILD
+ 	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/lempar.c ${CMAKE_CURRENT_BINARY_DIR} )
+-endif( NOT NO_GENERATOR_EXPRESSIONS )
+\ No newline at end of file
++endif( NOT NO_GENERATOR_EXPRESSIONS )
++endif( NOT CMAKE_CROSSCOMPILING )

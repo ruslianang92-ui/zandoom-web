@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zandronum Web (percobaan)</title>
+<style>
+  body { font: 15px system-ui, sans-serif; background: #111; color: #ddd; max-width: 660px; margin: 1rem auto; padding: 0 16px; }
+  canvas { display: block; width: 100%; max-width: 640px; background: #000; image-rendering: pixelated; }
+  pre { height: 12rem; overflow: auto; background: #000; padding: 8px; font-size: 12px; white-space: pre-wrap; }
+  a { color: #9cf; }
+</style>
+<h1>Zandronum Web (percobaan)</h1>
+<p>Pilih <code>doom2.wad</code> milikmu. File dibaca di browser ini saja, tidak diunggah.
+   Belum ada suara dan belum bisa multiplayer.</p>
+<p><input id="wad" type="file" accept=".wad"></p>
+<canvas id="canvas" width="640" height="480" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+<pre id="log"></pre>
+<p><a href="LICENSE.txt">Lisensi Zandronum</a> · <a href="SOURCE.txt">Sumber kode</a></p>
+<script src="zandronum.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const log = text => { $('log').textContent += text + '\n'; $('log').scrollTop = 1e9; console.log(text); };
+  window.addEventListener('unhandledrejection', e => log('GALAT: ' + (e.reason?.stack || e.reason)));
+  window.addEventListener('error', e => log('GALAT: ' + (e.error?.stack || e.message)));
+
+  $('wad').onchange = async () => {
+    const file = $('wad').files[0];
+    if (!file) return;
+    $('wad').disabled = true;
+    try {
+      const wad = new Uint8Array(await file.arrayBuffer());
+      if (String.fromCharCode(...wad.subarray(0, 4)) !== 'IWAD') throw new Error('Bukan file IWAD');
+      const res = await fetch('zandronum.pk3');
+      if (!res.ok) throw new Error('zandronum.pk3 gagal dimuat');
+      const pk3 = new Uint8Array(await res.arrayBuffer());
+      log('Memuat engine...');
+      const game = await createZandronum({ canvas: $('canvas'), print: log, printErr: log });
+      game.FS.mkdir('/game');
+      game.FS.writeFile('/game/doom2.wad', wad);
+      game.FS.writeFile('/game/zandronum.pk3', pk3);
+      game.FS.chdir('/game');
+      $('canvas').focus();
+      game.callMain(['-iwad', 'doom2.wad', '-nosound', '-width', '640', '-height', '480']);
+    } catch (e) {
+      log('GALAT: ' + (e.stack || e.message || e));
+    }
+  };
+</script>
+</html>

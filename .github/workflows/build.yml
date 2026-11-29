@@ -28,13 +28,7 @@ jobs:
           git init -q zan && cd zan
           git fetch -q --depth 1 https://github.com/TorrSamaho/zandronum.git "$ZAN_COMMIT"
           git checkout -q FETCH_HEAD
-          # lemon di-import dari build host: perintah POST_BUILD-nya hanya untuk build host
-          # Emscripten sudah punya strlwr
-          perl -0pi -e 's/(static inline char \*strlwr\(char \*str\).*?\n\}[ \t\r]*\n)/#ifdef __EMSCRIPTEN__\n#include <string.h>\n#else\n$1#endif\n/s' src/sdl/i_system.h
-          # output_sdl hanya untuk suara dan butuh FMOD
-          sed -i 's/if ( NOT SERVERONLY )/if ( NOT SERVERONLY AND NOT NO_SOUND )/' CMakeLists.txt
-          sed -i '/^endif( NOT CMAKE_CROSSCOMPILING )/d' tools/lemon/CMakeLists.txt
-          printf '\nendif( NOT CMAKE_CROSSCOMPILING )\n' >> tools/lemon/CMakeLists.txt
+          git apply ../web/zan.patch
           cd ..
           git clone -q --depth 1 -b v1.5.6 https://github.com/facebook/zstd.git
           git clone -q https://github.com/void-linux/musl-fts.git
@@ -88,7 +82,7 @@ jobs:
             -DOPENSSL_CRYPTO_LIBRARY="$P/lib/libcrypto.a" -DOPENSSL_SSL_LIBRARY="$P/lib/libssl.a" \
             -DZSTD_INCLUDE_DIR="$P/include" -DZSTD_LIBRARY="$P/lib/libzstd.a" \
             -DCMAKE_C_FLAGS="-I$P/include -fexceptions" -DCMAKE_CXX_FLAGS="-I$P/include -fexceptions" \
-            -DCMAKE_EXE_LINKER_FLAGS="$P/lib/stubs.o $P/lib/libfts.a -fexceptions -sUSE_SDL=1 -sALLOW_MEMORY_GROWTH=1 -sFORCE_FILESYSTEM=1" \
+            -DCMAKE_EXE_LINKER_FLAGS="$P/lib/stubs.o $P/lib/libfts.a -fexceptions -sUSE_SDL=1 -sALLOW_MEMORY_GROWTH=1 -sFORCE_FILESYSTEM=1 -sASYNCIFY -sASYNCIFY_STACK_SIZE=1048576 -sSTACK_SIZE=5MB -sINITIAL_MEMORY=256MB -sMODULARIZE -sEXPORT_NAME=createZandronum -sENVIRONMENT=web -sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=FS,callMain --profiling-funcs" \
             -DCMAKE_FIND_ROOT_PATH="$P" 2>&1 | tee logs/4-configure.log
 
       - name: Kompilasi engine
@@ -103,6 +97,19 @@ jobs:
           path: |
             build-web/zandronum*
             native/zandronum.pk3
+
+      - name: Terbitkan hasil build ke branch build-output
+        run: |
+          mkdir out
+          cp build-web/zandronum.js build-web/zandronum.wasm native/zandronum.pk3 web/play.html out/
+          cp out/play.html out/index.html
+          cp zan/LICENSE.txt out/ && touch out/.nojekyll
+          printf 'Engine: https://github.com/TorrSamaho/zandronum commit %s\nPerubahan: https://github.com/%s/blob/%s/web/zan.patch\n' \
+            "$ZAN_COMMIT" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > out/SOURCE.txt
+          cd out && git init -q -b build-output
+          git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git add -A && git commit -qm "build $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" build-output
 
       - name: Simpan log
         if: always()
