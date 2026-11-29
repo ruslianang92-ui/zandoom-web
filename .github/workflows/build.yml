@@ -28,6 +28,9 @@ jobs:
           git init -q zan && cd zan
           git fetch -q --depth 1 https://github.com/TorrSamaho/zandronum.git "$ZAN_COMMIT"
           git checkout -q FETCH_HEAD
+          # lemon di-import dari build host: perintah POST_BUILD-nya hanya untuk build host
+          sed -i '/^endif( NOT CMAKE_CROSSCOMPILING )/d' tools/lemon/CMakeLists.txt
+          printf '\nendif( NOT CMAKE_CROSSCOMPILING )\n' >> tools/lemon/CMakeLists.txt
           cd ..
           git clone -q --depth 1 -b v1.5.6 https://github.com/facebook/zstd.git
           git clone -q --depth 1 -b openssl-3.0.15 https://github.com/openssl/openssl.git
@@ -38,7 +41,7 @@ jobs:
         run: |
           set -o pipefail
           cmake -S zan -B native -DCMAKE_BUILD_TYPE=Release -DSERVERONLY=ON 2>&1 | tee logs/1-native.log
-          cmake --build native --target pk3 -j4 2>&1 | tee -a logs/1-native.log
+          cmake --build native --target pk3 lemon re2c updaterevision arithchk qnan -j4 2>&1 | tee -a logs/1-native.log
 
       - uses: mymindstorm/setup-emsdk@v14
         with:
