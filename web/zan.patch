@@ -11,6 +11,48 @@ index 5e86bbb..8bcc809 100644
  		add_subdirectory( output_sdl )
  	endif ( NOT SERVERONLY )
  endif( NOT WIN32 AND NOT APPLE )
+diff --git a/src/__autostart.cpp b/src/__autostart.cpp
+index ed9db38..ba11659 100644
+--- a/src/__autostart.cpp
++++ b/src/__autostart.cpp
+@@ -88,11 +88,11 @@ void *YRegHead = 0;
+ 
+ #include "doomtype.h"
+ 
+-void *ARegHead __attribute__((section(SECTION_AREG))) = 0;
+-void *CRegHead __attribute__((section(SECTION_CREG))) = 0;
+-void *GRegHead __attribute__((section(SECTION_GREG))) = 0;
+-void *MRegHead __attribute__((section(SECTION_MREG))) = 0;
+-void *YRegHead __attribute__((section(SECTION_YREG))) = 0;
++void *ARegHead __attribute__((section(SECTION_AREG), used)) = 0;
++void *CRegHead __attribute__((section(SECTION_CREG), used)) = 0;
++void *GRegHead __attribute__((section(SECTION_GREG), used)) = 0;
++void *MRegHead __attribute__((section(SECTION_MREG), used)) = 0;
++void *YRegHead __attribute__((section(SECTION_YREG), used)) = 0;
+ 
+ #else
+ 
+diff --git a/src/cmdlib.cpp b/src/cmdlib.cpp
+index a912e95..5d9007c 100644
+--- a/src/cmdlib.cpp
++++ b/src/cmdlib.cpp
+@@ -888,6 +888,16 @@ FString NicePath(const char *path)
+ 		return ExpandEnvVars(path);
+ 	}
+ 
++#ifdef __EMSCRIPTEN__
++	// Tidak ada daftar akun di browser: pakai HOME.
++	if (path[1] == '/' || path[1] == '\0')
++	{
++		FString home(getenv("HOME") ? getenv("HOME") : "/home/web_user");
++		home += ExpandEnvVars(path + 1);
++		return home;
++	}
++#endif
++
+ 	passwd *pwstruct;
+ 	const char *slash;
+ 
 diff --git a/src/d_main.cpp b/src/d_main.cpp
 index b5fea27..a4d5dd8 100644
 --- a/src/d_main.cpp
@@ -37,6 +79,32 @@ index b5fea27..a4d5dd8 100644
  	}
  }
  
+diff --git a/src/dobject.h b/src/dobject.h
+index db7e5d4..35c5ab7 100644
+--- a/src/dobject.h
++++ b/src/dobject.h
+@@ -174,7 +174,7 @@ private: \
+ #	pragma data_seg()
+ #	define _DECLARE_TI(cls) __declspec(allocate(".creg$u")) ClassReg *cls::RegistrationInfoPtr = &cls::RegistrationInfo;
+ #else
+-#	define _DECLARE_TI(cls) ClassReg *cls::RegistrationInfoPtr __attribute__((section(SECTION_CREG))) = &cls::RegistrationInfo;
++#	define _DECLARE_TI(cls) ClassReg *cls::RegistrationInfoPtr __attribute__((section(SECTION_CREG), used)) = &cls::RegistrationInfo;
+ #endif
+ 
+ #define _IMP_PCLASS(cls,ptrs,create) \
+diff --git a/src/g_level.h b/src/g_level.h
+index 5428135..b37bdf0 100644
+--- a/src/g_level.h
++++ b/src/g_level.h
+@@ -54,7 +54,7 @@ class FScanner;
+ #define GCC_YSEG
+ #else
+ #define MSVC_YSEG
+-#define GCC_YSEG __attribute__((section(SECTION_YREG)))
++#define GCC_YSEG __attribute__((section(SECTION_YREG), used))
+ #endif
+ 
+ struct FIntermissionDescriptor;
 diff --git a/src/sdl/hardware.cpp b/src/sdl/hardware.cpp
 index 47f5410..57d11c9 100644
 --- a/src/sdl/hardware.cpp
@@ -151,6 +219,46 @@ index 8e6d640..837c2bb 100644
  	if(vid_maxfps && !cl_capfps)
  	{
  		SEMAPHORE_WAIT(FPSLimitSemaphore)
+diff --git a/src/thingdef/thingdef.h b/src/thingdef/thingdef.h
+index 0d04ce2..7d7371c 100644
+--- a/src/thingdef/thingdef.h
++++ b/src/thingdef/thingdef.h
+@@ -266,11 +266,11 @@ enum EDefinitionType
+ #define GCC_MSEG
+ #else
+ #define MSVC_ASEG
+-#define GCC_ASEG __attribute__((section(SECTION_AREG)))
++#define GCC_ASEG __attribute__((section(SECTION_AREG), used))
+ #define MSVC_PSEG
+-#define GCC_PSEG __attribute__((section(SECTION_GREG)))
++#define GCC_PSEG __attribute__((section(SECTION_GREG), used))
+ #define MSVC_MSEG
+-#define GCC_MSEG __attribute__((section(SECTION_MREG)))
++#define GCC_MSEG __attribute__((section(SECTION_MREG), used))
+ #endif
+ 
+ 
+diff --git a/src/zzautozend.cpp b/src/zzautozend.cpp
+index 6d7acfd..c03faf1 100644
+--- a/src/zzautozend.cpp
++++ b/src/zzautozend.cpp
+@@ -60,11 +60,11 @@ void *YRegTail = 0;
+ 
+ #include "doomtype.h"
+ 
+-void *ARegTail __attribute__((section(SECTION_AREG))) = 0;
+-void *CRegTail __attribute__((section(SECTION_CREG))) = 0;
+-void *GRegTail __attribute__((section(SECTION_GREG))) = 0;
+-void *MRegTail __attribute__((section(SECTION_MREG))) = 0;
+-void *YRegTail __attribute__((section(SECTION_YREG))) = 0;
++void *ARegTail __attribute__((section(SECTION_AREG), used)) = 0;
++void *CRegTail __attribute__((section(SECTION_CREG), used)) = 0;
++void *GRegTail __attribute__((section(SECTION_GREG), used)) = 0;
++void *MRegTail __attribute__((section(SECTION_MREG), used)) = 0;
++void *YRegTail __attribute__((section(SECTION_YREG), used)) = 0;
+ 
+ #else
+ 
 diff --git a/tools/lemon/CMakeLists.txt b/tools/lemon/CMakeLists.txt
 index 8fc99ac..e168d9b 100644
 --- a/tools/lemon/CMakeLists.txt
