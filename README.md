@@ -25,3 +25,13 @@ Pakai hanya mirror untuk file yang boleh dibagikan. IWAD tidak diunduh.
 
 GitHub Actions (.github/workflows/build.yml). Log hasil build ada di branch `build-logs`.
 Source engine diambil dari github.com/TorrSamaho/zandronum (commit dipatok, versi 3.3-alpha).
+
+## Status engine (browser)
+Sudah diuji di Chromium headless: boot dengan doom2.wad, menu, masuk MAP01,
+gerak dengan panah, tembak dengan klik.
+Belum ada: suara, OpenGL, melihat dengan mouse, multiplayer (relay belum tersambung ke engine),
+simpan pengaturan/savegame setelah halaman ditutup. Belum diuji di Chromebook.
+
+## Mencoba lewat GitHub Pages
+Settings > Pages > Source: Deploy from a branch > branch `build-output`, folder `/ (root)`.
+Jangan pernah menambahkan file WAD ke repo.
