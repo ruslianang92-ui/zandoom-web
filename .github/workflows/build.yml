@@ -8,9 +8,9 @@ permissions:
   contents: write   # hanya untuk menaruh log di branch build-logs
 
 env:
-  # Cabang stable (mirror resmi Mercurial): berisi semua perbaikan Zandronum 3.2.1.
-  ZAN_REPO: https://github.com/DrinkyBird/zandronum.git
-  ZAN_COMMIT: f698316395f2145e61d7e539bbde28e4c5f5f94e
+  # Commit rilis resmi Zandronum 3.2.1 (tag ZA_3.2.1) di mirror Mercurial.
+  ZAN_REPO: https://github.com/DrinkyBird/zan-mirror-test.git
+  ZAN_COMMIT: 8fd0a0c67fe70e5b445287d9f2c5f1a2ab4b64ee
 
 jobs:
   engine:
