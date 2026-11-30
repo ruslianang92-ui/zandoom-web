@@ -305,10 +305,10 @@ index 8e6d640..6501329 100644
  	{
  		SEMAPHORE_WAIT(FPSLimitSemaphore)
 diff --git a/src/sound/i_sound.cpp b/src/sound/i_sound.cpp
-index 0bc4fc2..fba0a49 100644
+index 0bc4fc2..136de37 100644
 --- a/src/sound/i_sound.cpp
 +++ b/src/sound/i_sound.cpp
-@@ -246,10 +246,245 @@ public:
+@@ -246,10 +246,243 @@ public:
  	}
  };
  
@@ -485,7 +485,6 @@ index 0bc4fc2..fba0a49 100644
 +		{
 +			chan->Rolloff = *rolloff;
 +			chan->DistanceScale = distscale;
-+			chan->DistanceSqr = distsqr;
 +			int i = Find (chan);
 +			if (i >= 0) Voices[i].volume = vol;
 +		}
@@ -520,7 +519,6 @@ index 0bc4fc2..fba0a49 100644
 +		if (i < 0) return;
 +		float distsqr;
 +		float volume = Gain (Voices[i].volume, &chan->Rolloff, chan->DistanceScale, listener, pos, distsqr);
-+		chan->DistanceSqr = distsqr;
 +		zan_snd_params (Voices[i].id, volume, areasound ? 0.f : Pan (listener, pos));
 +	}
 +	void UpdateSounds ()
