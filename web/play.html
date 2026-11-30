@@ -11,7 +11,7 @@
 </style>
 <h1>Zandronum Web (percobaan)</h1>
 <p>Pilih <code>doom2.wad</code> milikmu. File dibaca di browser ini saja, tidak diunggah.
-   Belum ada suara.</p>
+   Efek suara aktif; musik belum ada.</p>
 <p>Kontrol: <b>panah</b> gerak dan belok, <b>klik</b> tembak, <b>spasi</b> lompat, <b>Esc</b> menu.
    Ctrl = jongkok (awas, Ctrl+W menutup tab). Klik layar untuk melihat dengan mouse.</p>
 <p id="net" hidden>
@@ -102,7 +102,7 @@
       game.FS.chdir('/game');
       $('server').disabled = true;
       $('canvas').focus();
-      game.callMain(['-iwad', 'doom2.wad', '-nosound', '-width', '640', '-height', '480', ...extra]);
+      game.callMain(['-iwad', 'doom2.wad', '-nomusic', '-width', '640', '-height', '480', ...extra]);
     } catch (e) {
       log('GALAT: ' + (e.stack || e.message || e));
     }

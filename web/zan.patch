@@ -304,6 +304,256 @@ index 8e6d640..6501329 100644
  	if(vid_maxfps && !cl_capfps)
  	{
  		SEMAPHORE_WAIT(FPSLimitSemaphore)
+diff --git a/src/sound/i_sound.cpp b/src/sound/i_sound.cpp
+index 0bc4fc2..fba0a49 100644
+--- a/src/sound/i_sound.cpp
++++ b/src/sound/i_sound.cpp
+@@ -246,10 +246,245 @@ public:
+ 	}
+ };
+ 
++#ifdef __EMSCRIPTEN__
++// Efek suara lewat Web Audio. Musik belum didukung.
++#include <emscripten.h>
++
++EM_JS(void, zan_snd_init, (), {
++	const ctx = new AudioContext();
++	const master = ctx.createGain();
++	master.connect(ctx.destination);
++	Module.zanSnd = { ctx, master, buffers: new Map(), channels: new Map(), next: 1 };
++	const resume = () => { if (ctx.state === 'suspended') ctx.resume(); };
++	resume();
++	document.addEventListener('keydown', resume, true);
++	document.addEventListener('mousedown', resume, true);
++});
++EM_JS(void, zan_snd_master, (float volume), { Module.zanSnd.master.gain.value = volume; });
++// Data PCM mono/stereo 8 atau 16 bit.
++EM_JS(int, zan_snd_raw, (const unsigned char *data, int length, int rate, int channels, int bits), {
++	const s = Module.zanSnd;
++	const width = Math.abs(bits) >> 3;
++	const frames = Math.floor(length / (width * channels));
++	if (frames <= 0 || rate <= 0) return 0;
++	const buffer = s.ctx.createBuffer(channels, frames, Math.min(Math.max(rate, 3000), 192000));
++	for (let c = 0; c < channels; c++) {
++		const out = buffer.getChannelData(c);
++		for (let i = 0; i < frames; i++) {
++			const p = data + (i * channels + c) * width;
++			out[i] = width === 2 ? HEAP16[p >> 1] / 32768
++				: bits < 0 ? HEAP8[p] / 128 : (HEAPU8[p] - 128) / 128;
++		}
++	}
++	const id = s.next++;
++	s.buffers.set(id, buffer);
++	return id;
++});
++// Format berkas (WAV, OGG, FLAC): didekode browser, siap sesaat kemudian.
++EM_JS(int, zan_snd_file, (const unsigned char *data, int length), {
++	const s = Module.zanSnd;
++	const id = s.next++;
++	s.buffers.set(id, null);
++	s.ctx.decodeAudioData(HEAPU8.slice(data, data + length).buffer)
++		.then(b => { if (s.buffers.has(id)) s.buffers.set(id, b); }, () => {});
++	return id;
++});
++EM_JS(void, zan_snd_unload, (int id), { Module.zanSnd.buffers.delete(id); });
++EM_JS(int, zan_snd_ms, (int id), {
++	const b = Module.zanSnd.buffers.get(id);
++	return b ? Math.round(b.duration * 1000) : 250;
++});
++EM_JS(int, zan_snd_samples, (int id), {
++	const b = Module.zanSnd.buffers.get(id);
++	return b ? b.length : 0;
++});
++EM_JS(int, zan_snd_play, (int sound, float volume, float pan, float rate, int loop), {
++	const s = Module.zanSnd;
++	const buffer = s.buffers.get(sound);
++	if (!buffer) return 0;
++	const source = s.ctx.createBufferSource();
++	const gain = s.ctx.createGain();
++	const panner = s.ctx.createStereoPanner();
++	source.buffer = buffer;
++	source.loop = !!loop;
++	source.playbackRate.value = rate;
++	gain.gain.value = volume;
++	panner.pan.value = pan;
++	source.connect(gain).connect(panner).connect(s.master);
++	const id = s.next++;
++	const channel = { source, gain, panner, ended: false };
++	source.onended = () => { channel.ended = true; };
++	s.channels.set(id, channel);
++	source.start();
++	Module.zanSoundsPlayed = (Module.zanSoundsPlayed || 0) + 1;
++	return id;
++});
++EM_JS(void, zan_snd_params, (int id, float volume, float pan), {
++	const c = Module.zanSnd.channels.get(id);
++	if (!c) return;
++	c.gain.gain.value = volume;
++	if (pan >= -1) c.panner.pan.value = pan;
++});
++EM_JS(void, zan_snd_rate, (int id, float rate), {
++	const c = Module.zanSnd.channels.get(id);
++	if (c) c.source.playbackRate.value = rate;
++});
++EM_JS(void, zan_snd_stop, (int id), {
++	const s = Module.zanSnd;
++	const c = s.channels.get(id);
++	if (!c) return;
++	try { c.source.stop(); } catch (e) {}
++	s.channels.delete(id);
++});
++EM_JS(int, zan_snd_ended, (int id), {
++	const c = Module.zanSnd.channels.get(id);
++	return !c || c.ended ? 1 : 0;
++});
++EM_JS(void, zan_snd_suspend, (int suspend), {
++	const ctx = Module.zanSnd.ctx;
++	if (suspend) ctx.suspend(); else ctx.resume();
++});
++
++class WebSoundRenderer : public NullSoundRenderer
++{
++	struct Voice { FISoundChannel *chan; int id; float volume; float rate; bool nopause; };
++	int Paused;
++	TArray<Voice> Voices;
++
++	static SoundHandle Handle (int id) { SoundHandle h = { (void *)(intptr_t)id }; return h; }
++	static int Id (SoundHandle h) { return (int)(intptr_t)h.data; }
++	int Find (FISoundChannel *chan)
++	{
++		for (unsigned int i = 0; i < Voices.Size(); ++i)
++			if (Voices[i].chan == chan) return i;
++		return -1;
++	}
++	static float Pan (SoundListener *listener, const FVector3 &pos)
++	{
++		float dx = pos.X - listener->position.X, dz = pos.Z - listener->position.Z;
++		float dist = sqrtf (dx*dx + dz*dz);
++		if (dist < 1.f) return 0.f;
++		return (dx * sinf (listener->angle) - dz * cosf (listener->angle)) / dist;
++	}
++	static float Gain (float vol, FRolloffInfo *rolloff, float distscale, SoundListener *listener, const FVector3 &pos, float &distsqr)
++	{
++		FVector3 d = pos - listener->position;
++		distsqr = d.X*d.X + d.Y*d.Y + d.Z*d.Z;
++		return vol * S_GetRolloff (rolloff, sqrtf (distsqr) * distscale, false);
++	}
++	FISoundChannel *Play (SoundHandle sfx, float volume, float pan, int pitch, int chanflags, FISoundChannel *reuse_chan)
++	{
++		int id = zan_snd_play (Id (sfx), volume, pan, pitch > 0 ? pitch / 128.f : 1.f, !!(chanflags & SNDF_LOOP));
++		if (id == 0) return NULL;
++		FISoundChannel *chan = reuse_chan;
++		if (chan == NULL) chan = S_GetChannel ((void *)(intptr_t)id);
++		else chan->SysChannel = (void *)(intptr_t)id;
++		float rate = pitch > 0 ? pitch / 128.f : 1.f;
++		Voice voice = { chan, id, volume, rate, !!(chanflags & SNDF_NOPAUSE) };
++		if (Paused != 0 && !voice.nopause) zan_snd_rate (id, 0.f);
++		Voices.Push (voice);
++		return chan;
++	}
++
++public:
++	WebSoundRenderer () : Paused (0) { zan_snd_init (); }
++	void SetSfxPaused (bool paused, int slot)
++	{
++		int old = Paused;
++		if (paused) Paused |= 1 << slot; else Paused &= ~(1 << slot);
++		if (!old == !Paused) return;
++		for (unsigned int i = 0; i < Voices.Size(); ++i)
++			if (!Voices[i].nopause) zan_snd_rate (Voices[i].id, Paused ? 0.f : Voices[i].rate);
++	}
++	bool IsNull () { return false; }
++	void SetSfxVolume (float volume) { zan_snd_master (volume); }
++	SoundHandle LoadSound (BYTE *data, int length) { return Handle (zan_snd_file (data, length)); }
++	SoundHandle LoadSoundRaw (BYTE *data, int length, int frequency, int channels, int bits, int loopstart, int loopend)
++	{
++		return Handle (zan_snd_raw (data, length, frequency, channels, bits));
++	}
++	void UnloadSound (SoundHandle sfx) { if (sfx.data != NULL) zan_snd_unload (Id (sfx)); }
++	unsigned int GetMSLength (SoundHandle sfx) { return zan_snd_ms (Id (sfx)); }
++	unsigned int GetSampleLength (SoundHandle sfx) { return zan_snd_samples (Id (sfx)); }
++	FISoundChannel *StartSound (SoundHandle sfx, float vol, int pitch, int chanflags, FISoundChannel *reuse_chan)
++	{
++		return Play (sfx, vol, 0.f, pitch, chanflags, reuse_chan);
++	}
++	FISoundChannel *StartSound3D (SoundHandle sfx, SoundListener *listener, float vol, FRolloffInfo *rolloff, float distscale, int pitch, int priority, const FVector3 &pos, const FVector3 &vel, int channum, int chanflags, FISoundChannel *reuse_chan)
++	{
++		float distsqr;
++		float volume = Gain (vol, rolloff, distscale, listener, pos, distsqr);
++		FISoundChannel *chan = Play (sfx, volume, (chanflags & SNDF_AREA) ? 0.f : Pan (listener, pos), pitch, chanflags, reuse_chan);
++		if (chan != NULL)
++		{
++			chan->Rolloff = *rolloff;
++			chan->DistanceScale = distscale;
++			chan->DistanceSqr = distsqr;
++			int i = Find (chan);
++			if (i >= 0) Voices[i].volume = vol;
++		}
++		return chan;
++	}
++	void StopChannel (FISoundChannel *chan)
++	{
++		int i = Find (chan);
++		if (i < 0) return;
++		zan_snd_stop (Voices[i].id);
++		Voices.Delete (i);
++		S_ChannelEnded (chan);
++	}
++	void ChannelVolume (FISoundChannel *chan, float volume)
++	{
++		int i = Find (chan);
++		if (i >= 0) { Voices[i].volume = volume; zan_snd_params (Voices[i].id, volume, -2.f); }
++	}
++	unsigned int GetPosition (FISoundChannel *chan)
++	{
++		// Hanya ditanyakan saat channel berakhir: anggap sudah sampai ujung.
++		return 0xffffff;
++	}
++	float GetAudibility (FISoundChannel *chan)
++	{
++		int i = Find (chan);
++		return i >= 0 ? Voices[i].volume : 0.f;
++	}
++	void UpdateSoundParams3D (SoundListener *listener, FISoundChannel *chan, bool areasound, const FVector3 &pos, const FVector3 &vel)
++	{
++		int i = Find (chan);
++		if (i < 0) return;
++		float distsqr;
++		float volume = Gain (Voices[i].volume, &chan->Rolloff, chan->DistanceScale, listener, pos, distsqr);
++		chan->DistanceSqr = distsqr;
++		zan_snd_params (Voices[i].id, volume, areasound ? 0.f : Pan (listener, pos));
++	}
++	void UpdateSounds ()
++	{
++		for (int i = (int)Voices.Size() - 1; i >= 0; --i)
++		{
++			if (i < (int)Voices.Size() && zan_snd_ended (Voices[i].id))
++			{
++				FISoundChannel *chan = Voices[i].chan;
++				zan_snd_stop (Voices[i].id);
++				Voices.Delete (i);
++				S_ChannelEnded (chan);
++			}
++		}
++	}
++	void SetInactive (SoundRenderer::EInactiveState inactive) { zan_snd_suspend (inactive != INACTIVE_Active); }
++	void PrintStatus () { Printf ("Web Audio sound module active.\n"); }
++};
++#endif
++
+ void I_InitSound ()
+ {
+ #ifdef NO_SOUND
++#ifdef __EMSCRIPTEN__
++	nosfx = !!Args->CheckParm ("-nosfx");
++	GSnd = nosfx ? new NullSoundRenderer : static_cast<SoundRenderer *>(new WebSoundRenderer);
++	snd_sfxvolume.Callback ();
++#else
+ 	GSnd = new NullSoundRenderer;
++#endif
+ 	I_InitMusic ();
+ #else
+ 	/* Get command line options: */
 diff --git a/src/thingdef/thingdef.h b/src/thingdef/thingdef.h
 index 0d04ce2..7d7371c 100644
 --- a/src/thingdef/thingdef.h
