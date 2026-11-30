@@ -75,7 +75,7 @@ jobs:
           SYS="$(em-config CACHE)/sysroot"
           emcmake cmake -S zan -B build-web -DCMAKE_BUILD_TYPE=Release \
             -DIMPORT_EXECUTABLES="$PWD/native/ImportExecutables.cmake" \
-            -DNO_ASM=ON -DNO_SOUND=ON -DNO_GL=ON -DNO_GTK=ON -DRELEASE_WITH_DEBUG_FILE=OFF \
+            -DNO_ASM=ON -DNO_STRIP=ON -DNO_SOUND=ON -DNO_GL=ON -DNO_GTK=ON -DRELEASE_WITH_DEBUG_FILE=OFF \
             -DFORCE_INTERNAL_ZLIB=ON -DFORCE_INTERNAL_BZIP2=ON -DFORCE_INTERNAL_JPEG=ON \
             -DSDL_INCLUDE_DIR="$SYS/include/SDL" -DSDL_LIBRARY=-lSDL \
             -DOPENSSL_ROOT_DIR="$P" -DOPENSSL_INCLUDE_DIR="$P/include" \
