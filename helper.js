@@ -14,6 +14,15 @@ const STATIC = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/session.js': ['session.js', 'text/javascript'],
 };
+// Hasil build engine (isi branch build-output) diletakkan di folder engine/.
+const ENGINE = {
+  '/play.html': ['play.html', 'text/html; charset=utf-8'],
+  '/zandronum.js': ['zandronum.js', 'text/javascript'],
+  '/zandronum.wasm': ['zandronum.wasm', 'application/wasm'],
+  '/zandronum.pk3': ['zandronum.pk3', 'application/octet-stream'],
+  '/LICENSE.txt': ['LICENSE.txt', 'text/plain'],
+  '/SOURCE.txt': ['SOURCE.txt', 'text/plain'],
+};
 
 const safeName = n => /^[^\\/:*?"<>|\x00-\x1f]{1,120}\.(wad|pk3|pk7|deh|bex)$/i.test(n);
 
@@ -47,7 +56,7 @@ async function fetchFile(name, md5, mirrors, limit = 512 * 1024 * 1024) {
   throw new Error(errors.join('; ') || 'Belum ada mirror. Jalankan dengan --mirror <url>');
 }
 
-function createServer({ mirrors = [] } = {}) {
+function createServer({ mirrors = [], engine = path.join(__dirname, 'engine') } = {}) {
   // Tolak website lain (dan DNS rebinding) yang mencoba memakai helper ini.
   const trusted = req => {
     const host = req.headers.host || '';
@@ -68,9 +77,15 @@ function createServer({ mirrors = [] } = {}) {
         const [file, type] = STATIC[url.pathname];
         return reply(res, 200, type, fs.readFileSync(path.join(__dirname, 'public', file)));
       }
+      if (ENGINE[url.pathname]) {
+        const [file, type] = ENGINE[url.pathname];
+        const full = path.join(engine, file);
+        if (!fs.existsSync(full)) return reply(res, 404, 'text/plain', `Tidak ada ${file} di ${engine}`);
+        return reply(res, 200, type, fs.readFileSync(full));
+      }
       if (url.pathname === '/query') {
         const { address, port } = await resolveTarget(url.searchParams);
-        return reply(res, 200, 'application/json', JSON.stringify(await queryServer(address, port)));
+        return reply(res, 200, 'application/json', JSON.stringify({ ...await queryServer(address, port), address, port }));
       }
       if (url.pathname === '/file') {
         const name = url.searchParams.get('name') || '';
@@ -107,13 +122,14 @@ function createServer({ mirrors = [] } = {}) {
 if (require.main === module) {
   const args = process.argv.slice(2);
   const mirrors = [];
-  let port = 8080;
+  let port = 8080, engine;
   for (let i = 0; i < args.length; i += 2) {
     if (args[i] === '--mirror' && args[i + 1]) mirrors.push(args[i + 1]);
     else if (args[i] === '--port' && args[i + 1]) port = Number(args[i + 1]);
-    else { console.error('Pakai: node helper.js [--mirror URL] [--port N]'); process.exit(1); }
+    else if (args[i] === '--engine' && args[i + 1]) engine = path.resolve(args[i + 1]);
+    else { console.error('Pakai: node helper.js [--mirror URL] [--port N] [--engine FOLDER]'); process.exit(1); }
   }
-  createServer({ mirrors }).listen(port, '127.0.0.1', () => console.log(`Buka http://localhost:${port}`));
+  createServer({ mirrors, engine }).listen(port, '127.0.0.1', () => console.log(`Buka http://localhost:${port}`));
 }
 
 module.exports = { createServer, safeName };

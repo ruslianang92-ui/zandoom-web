@@ -11,9 +11,13 @@
 </style>
 <h1>Zandronum Web (percobaan)</h1>
 <p>Pilih <code>doom2.wad</code> milikmu. File dibaca di browser ini saja, tidak diunggah.
-   Belum ada suara dan belum bisa multiplayer.</p>
+   Belum ada suara.</p>
 <p>Kontrol: <b>panah</b> gerak dan belok, <b>klik</b> tembak, <b>spasi</b> lompat, <b>Esc</b> menu.
-   Ctrl = jongkok (awas, Ctrl+W menutup tab). Melihat dengan mouse belum bisa.</p>
+   Ctrl = jongkok (awas, Ctrl+W menutup tab). Klik layar untuk melihat dengan mouse.</p>
+<p id="net" hidden>
+  <input id="server" placeholder="alamat:port server (kosongkan untuk main sendiri)" size="45">
+  <button id="leave" disabled>Keluar &amp; hapus file server</button>
+</p>
 <p><input id="wad" type="file" accept=".wad"></p>
 <canvas id="canvas" width="640" height="480" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
 <pre id="log"></pre>
@@ -24,6 +28,55 @@
   const log = text => { $('log').textContent += text + '\n'; $('log').scrollTop = 1e9; console.log(text); };
   window.addEventListener('unhandledrejection', e => log('GALAT: ' + (e.reason?.stack || e.reason)));
   window.addEventListener('error', e => log('GALAT: ' + (e.error?.stack || e.message)));
+
+  // Multiplayer hanya tersedia bila halaman dilayani helper.js (punya /query).
+  let helper = null;
+  fetch('/query').then(r => r.status === 502).catch(() => false).then(async ok => {
+    if (ok) { helper = await import('/session.js'); $('net').hidden = false; }
+  });
+
+  const getJson = async url => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  };
+
+  async function connect(game, target) {
+    const [host, port = '10666'] = target.split(':');
+    const info = await getJson('/query?' + new URLSearchParams({ host, port }));
+    log(`Server: ${info.name} (versi ${info.version})`);
+    const session = helper.createSession(game.FS);
+    game.FS.chdir('/');
+    const files = await session.join(info, (n, i, total) => log(`Mengunduh ${i}/${total}: ${n}`));
+    const net = { ws: new WebSocket(`ws://${location.host}/udp?` + new URLSearchParams({ host: info.address, port })), queue: [] };
+    net.ws.binaryType = 'arraybuffer';
+    net.ws.onmessage = e => { if (net.queue.length < 512) net.queue.push(new Uint8Array(e.data)); };
+    net.ws.onclose = () => log('Sambungan ke relay terputus.');
+    await new Promise((ok, fail) => { net.ws.onopen = ok; net.ws.onerror = () => fail(new Error('Relay gagal')); });
+    game.zanNet = net;
+    $('leave').disabled = false;
+    $('leave').onclick = () => { net.ws.close(); session.leave(); location.reload(); };
+    const args = files.length ? ['-file', ...files.map(f => '/' + f)] : [];
+    return [...args, '-connect', `${info.address}:${port}`];
+  }
+
+  // Pengaturan dan savegame disimpan di IndexedDB browser ini.
+  async function mountSaves(game) {
+    const home = '/home/web_user';
+    game.FS.mkdirTree(home);
+    try {
+      game.FS.mount(game.IDBFS, {}, home);
+      await new Promise((ok, fail) => game.FS.syncfs(true, e => e ? fail(e) : ok()));
+      let busy = false;
+      const save = () => { if (!busy) { busy = true; game.FS.syncfs(false, e => { busy = false; if (e) log('Gagal menyimpan: ' + e); }); } };
+      setInterval(save, 3000);
+      addEventListener('pagehide', save);
+    } catch (e) {
+      log('Penyimpanan browser tidak tersedia: ' + (e.message || e));
+    }
+  }
+
+  $('canvas').addEventListener('click', () => $('canvas').requestPointerLock());
 
   $('wad').onchange = async () => {
     const file = $('wad').files[0];
@@ -37,15 +90,19 @@
       const pk3 = new Uint8Array(await res.arrayBuffer());
       log('Memuat engine...');
       const game = await createZandronum({ canvas: $('canvas'), print: log, printErr: log });
+      await mountSaves(game);
       // Engine butuh folder config; tanpa ini berhenti dengan "Failed to create ~/.config".
       for (const d of ['/home/web_user/.config/zandronum', '/.config/zandronum', '/~/.config/zandronum'])
         try { game.FS.mkdirTree(d); } catch (e) {}
       game.FS.mkdir('/game');
       game.FS.writeFile('/game/doom2.wad', wad);
       game.FS.writeFile('/game/zandronum.pk3', pk3);
+      const target = $('server').value.trim();
+      const extra = target ? await connect(game, target) : [];
       game.FS.chdir('/game');
+      $('server').disabled = true;
       $('canvas').focus();
-      game.callMain(['-iwad', 'doom2.wad', '-nosound', '-width', '640', '-height', '480']);
+      game.callMain(['-iwad', 'doom2.wad', '-nosound', '-width', '640', '-height', '480', ...extra]);
     } catch (e) {
       log('GALAT: ' + (e.stack || e.message || e));
     }

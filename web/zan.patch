@@ -54,7 +54,7 @@ index a912e95..5d9007c 100644
  	const char *slash;
  
 diff --git a/src/d_main.cpp b/src/d_main.cpp
-index b5fea27..a4d5dd8 100644
+index b5fea27..08fd308 100644
 --- a/src/d_main.cpp
 +++ b/src/d_main.cpp
 @@ -1272,6 +1272,10 @@ void D_ErrorCleanup ()
@@ -68,13 +68,19 @@ index b5fea27..a4d5dd8 100644
  void D_DoomLoop ()
  {
  	int lasttic = 0;
-@@ -1375,6 +1379,10 @@ void D_DoomLoop ()
+@@ -1375,6 +1379,16 @@ void D_DoomLoop ()
  			}
  			D_ErrorCleanup ();
  		}
 +#ifdef __EMSCRIPTEN__
 +		// Kembalikan kendali ke browser supaya layar digambar dan input diterima.
 +		emscripten_sleep (0);
++		static unsigned int lastSave = 0;
++		if (I_MSTime () - lastSave > 10000)
++		{
++			lastSave = I_MSTime ();
++			M_SaveDefaults (NULL);
++		}
 +#endif
  	}
  }
@@ -105,6 +111,70 @@ index 5428135..b37bdf0 100644
  #endif
  
  struct FIntermissionDescriptor;
+diff --git a/src/network.cpp b/src/network.cpp
+index 31f7f0e..2713605 100644
+--- a/src/network.cpp
++++ b/src/network.cpp
+@@ -833,6 +833,28 @@ void network_DestructZstd( void )
+ 	g_zstdCctx = nullptr;
+ }
+ 
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++// Browser tidak punya UDP: paket dititipkan ke halaman, yang meneruskannya
++// lewat WebSocket ke helper lokal (Module.zanNet = { ws, queue }).
++EM_JS(int, zan_net_send, (const unsigned char *data, int length), {
++	const net = Module.zanNet;
++	if (!net) return 0;
++	if (net.ws.readyState === 1) net.ws.send(HEAPU8.slice(data, data + length));
++	return 1;
++});
++EM_JS(int, zan_net_recv, (unsigned char *data, int max), {
++	const net = Module.zanNet;
++	if (!net) return -2;
++	const packet = net.queue.shift();
++	if (!packet || packet.length > max) return 0;
++	HEAPU8.set(packet, data);
++	return packet.length;
++});
++// Server tujuan terakhir; balasan dari relay dianggap berasal dari sini.
++static sockaddr g_WebPeer;
++#endif
++
+ //*****************************************************************************
+ //
+ int NETWORK_GetPackets( void )
+@@ -919,6 +941,17 @@ void NETWORK_LaunchPacket( NETBUFFER_s *buffer, NETADDRESS_s address, bool useZS
+ 		numBytesOut = buffer->ulCurrentSize;
+ 	}
+ 
++#ifdef __EMSCRIPTEN__
++	// Relay hanya menuju server game, jadi paket untuk auth server dibuang.
++	if ( address.Compare( NETWORK_AUTH_GetCachedServerAddress( )))
++		return;
++	if ( zan_net_send( g_ucHuffmanBuffer, numBytesOut ))
++	{
++		memcpy( &g_WebPeer, &socketAddress, sizeof( g_WebPeer ));
++		numBytes = numBytesOut;
++	}
++	else
++#endif
+ 	numBytes = sendto( g_NetworkSocket, reinterpret_cast<const char *>( g_ucHuffmanBuffer ), numBytesOut, 0, reinterpret_cast<sockaddr *>( &socketAddress ), sizeof( socketAddress ));
+ 
+ 	// If sendto returns -1, there was an error.
+@@ -1812,6 +1845,12 @@ static int network_ReadPacketsFromSocket( SOCKET &socket )
+ 	int numBytes = 0;
+ 	bool usedZstd = false; // [SB] for statistics
+ 
++#ifdef __EMSCRIPTEN__
++	numBytes = zan_net_recv( g_ucHuffmanBuffer, sizeof( g_ucHuffmanBuffer ));
++	if ( numBytes != -2 )
++		socketFrom = g_WebPeer;
++	else
++#endif
+ #ifdef WIN32
+ 	numBytes = recvfrom( socket, reinterpret_cast<char *>( g_ucHuffmanBuffer ), sizeof( g_ucHuffmanBuffer ), 0, &socketFrom, &socketFromLength );
+ #else
 diff --git a/src/sdl/hardware.cpp b/src/sdl/hardware.cpp
 index 47f5410..57d11c9 100644
 --- a/src/sdl/hardware.cpp
