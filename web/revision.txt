@@ -1,0 +1,2 @@
+# Isi satu baris angka: waktu commit rilis Zandronum 3.2.1 (detik Unix).
+# Kosong = build 3.2.1-alpha, hanya cocok dengan server buatan repo ini.

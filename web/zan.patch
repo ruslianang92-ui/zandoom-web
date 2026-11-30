@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 5e86bbb..8bcc809 100644
+index 5e86bbb0..8bcc8091 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -263,7 +263,7 @@ endif ( NOT NO_SOUND )
@@ -12,7 +12,7 @@ index 5e86bbb..8bcc809 100644
  	endif ( NOT SERVERONLY )
  endif( NOT WIN32 AND NOT APPLE )
 diff --git a/src/__autostart.cpp b/src/__autostart.cpp
-index ed9db38..ba11659 100644
+index ed9db38c..ba116597 100644
 --- a/src/__autostart.cpp
 +++ b/src/__autostart.cpp
 @@ -88,11 +88,11 @@ void *YRegHead = 0;
@@ -33,7 +33,7 @@ index ed9db38..ba11659 100644
  #else
  
 diff --git a/src/cmdlib.cpp b/src/cmdlib.cpp
-index a912e95..5d9007c 100644
+index a912e955..5d9007c1 100644
 --- a/src/cmdlib.cpp
 +++ b/src/cmdlib.cpp
 @@ -888,6 +888,16 @@ FString NicePath(const char *path)
@@ -54,10 +54,10 @@ index a912e95..5d9007c 100644
  	const char *slash;
  
 diff --git a/src/d_main.cpp b/src/d_main.cpp
-index b5fea27..08fd308 100644
+index b0009d29..04359551 100644
 --- a/src/d_main.cpp
 +++ b/src/d_main.cpp
-@@ -1272,6 +1272,10 @@ void D_ErrorCleanup ()
+@@ -1267,6 +1267,10 @@ void D_ErrorCleanup ()
  //
  //==========================================================================
  
@@ -68,7 +68,7 @@ index b5fea27..08fd308 100644
  void D_DoomLoop ()
  {
  	int lasttic = 0;
-@@ -1375,6 +1379,16 @@ void D_DoomLoop ()
+@@ -1370,6 +1374,16 @@ void D_DoomLoop ()
  			}
  			D_ErrorCleanup ();
  		}
@@ -86,7 +86,7 @@ index b5fea27..08fd308 100644
  }
  
 diff --git a/src/dobject.h b/src/dobject.h
-index db7e5d4..35c5ab7 100644
+index db7e5d4b..35c5ab71 100644
 --- a/src/dobject.h
 +++ b/src/dobject.h
 @@ -174,7 +174,7 @@ private: \
@@ -99,10 +99,10 @@ index db7e5d4..35c5ab7 100644
  
  #define _IMP_PCLASS(cls,ptrs,create) \
 diff --git a/src/g_level.h b/src/g_level.h
-index 5428135..b37bdf0 100644
+index 477a32ae..cb2e1a42 100644
 --- a/src/g_level.h
 +++ b/src/g_level.h
-@@ -54,7 +54,7 @@ class FScanner;
+@@ -53,7 +53,7 @@ class FScanner;
  #define GCC_YSEG
  #else
  #define MSVC_YSEG
@@ -112,11 +112,11 @@ index 5428135..b37bdf0 100644
  
  struct FIntermissionDescriptor;
 diff --git a/src/network.cpp b/src/network.cpp
-index 31f7f0e..2713605 100644
+index 059214fa..02b61812 100644
 --- a/src/network.cpp
 +++ b/src/network.cpp
-@@ -833,6 +833,28 @@ void network_DestructZstd( void )
- 	g_zstdCctx = nullptr;
+@@ -743,6 +743,28 @@ void NETWORK_Destruct( void )
+ 	g_LumpNumsToAuthenticate.Clear();
  }
  
 +#ifdef __EMSCRIPTEN__
@@ -144,39 +144,48 @@ index 31f7f0e..2713605 100644
  //*****************************************************************************
  //
  int NETWORK_GetPackets( void )
-@@ -919,6 +941,17 @@ void NETWORK_LaunchPacket( NETBUFFER_s *buffer, NETADDRESS_s address, bool useZS
- 		numBytesOut = buffer->ulCurrentSize;
+@@ -758,11 +780,21 @@ int NETWORK_GetPackets( void )
+ 	if ( g_NetworkSocket == INVALID_SOCKET )
+ 		return ( 0 );
+ 
++#ifdef __EMSCRIPTEN__
++	lNumBytes = zan_net_recv( g_ucHuffmanBuffer, sizeof( g_ucHuffmanBuffer ));
++	if ( lNumBytes != -2 )
++		SocketFrom = g_WebPeer;
++	else
++	{
++#endif
+ #ifdef	WIN32
+ 	lNumBytes = recvfrom( g_NetworkSocket, (char *)g_ucHuffmanBuffer, sizeof( g_ucHuffmanBuffer ), 0, &SocketFrom, &iSocketFromLength );
+ #else
+ 	lNumBytes = recvfrom( g_NetworkSocket, (char *)g_ucHuffmanBuffer, sizeof( g_ucHuffmanBuffer ), 0, &SocketFrom, (socklen_t *)&iSocketFromLength );
+ #endif
++#ifdef __EMSCRIPTEN__
++	}
++#endif
+ 
+ 	// If the number of bytes returned is -1, an error has occured.
+ 	if ( lNumBytes == -1 ) 
+@@ -958,6 +990,17 @@ void NETWORK_LaunchPacket( NETBUFFER_s *pBuffer, NETADDRESS_s Address )
+ 		iNumBytesOut = pBuffer->ulCurrentSize;
  	}
  
 +#ifdef __EMSCRIPTEN__
 +	// Relay hanya menuju server game, jadi paket untuk auth server dibuang.
-+	if ( address.Compare( NETWORK_AUTH_GetCachedServerAddress( )))
++	if ( Address.Compare( NETWORK_AUTH_GetCachedServerAddress( )))
 +		return;
-+	if ( zan_net_send( g_ucHuffmanBuffer, numBytesOut ))
++	if ( zan_net_send( g_ucHuffmanBuffer, iNumBytesOut ))
 +	{
-+		memcpy( &g_WebPeer, &socketAddress, sizeof( g_WebPeer ));
-+		numBytes = numBytesOut;
++		memcpy( &g_WebPeer, &SocketAddress, sizeof( g_WebPeer ));
++		lNumBytes = iNumBytesOut;
 +	}
 +	else
 +#endif
- 	numBytes = sendto( g_NetworkSocket, reinterpret_cast<const char *>( g_ucHuffmanBuffer ), numBytesOut, 0, reinterpret_cast<sockaddr *>( &socketAddress ), sizeof( socketAddress ));
+ 	lNumBytes = sendto( g_NetworkSocket, (const char*)g_ucHuffmanBuffer, iNumBytesOut, 0, reinterpret_cast<sockaddr*>(&SocketAddress), sizeof( SocketAddress ));
  
  	// If sendto returns -1, there was an error.
-@@ -1812,6 +1845,12 @@ static int network_ReadPacketsFromSocket( SOCKET &socket )
- 	int numBytes = 0;
- 	bool usedZstd = false; // [SB] for statistics
- 
-+#ifdef __EMSCRIPTEN__
-+	numBytes = zan_net_recv( g_ucHuffmanBuffer, sizeof( g_ucHuffmanBuffer ));
-+	if ( numBytes != -2 )
-+		socketFrom = g_WebPeer;
-+	else
-+#endif
- #ifdef WIN32
- 	numBytes = recvfrom( socket, reinterpret_cast<char *>( g_ucHuffmanBuffer ), sizeof( g_ucHuffmanBuffer ), 0, &socketFrom, &socketFromLength );
- #else
 diff --git a/src/sdl/hardware.cpp b/src/sdl/hardware.cpp
-index 47f5410..57d11c9 100644
+index f45de414..ac3d6f43 100644
 --- a/src/sdl/hardware.cpp
 +++ b/src/sdl/hardware.cpp
 @@ -255,7 +255,7 @@ void I_ClosestResolution (int *width, int *height, int bits)
@@ -189,7 +198,7 @@ index 47f5410..57d11c9 100644
  
  static void FPSLimitNotify(sigval val)
 diff --git a/src/sdl/i_main.cpp b/src/sdl/i_main.cpp
-index d211c7d..8734d13 100644
+index d211c7d1..8734d136 100644
 --- a/src/sdl/i_main.cpp
 +++ b/src/sdl/i_main.cpp
 @@ -242,7 +242,7 @@ void I_ShutdownJoysticks();
@@ -202,7 +211,7 @@ index d211c7d..8734d13 100644
  		int s[4] = { SIGSEGV, SIGILL, SIGFPE, SIGBUS };
  		cc_install_handlers(argc, argv, 4, s, GAMENAMELOWERCASE "-crash.log", DoomSpecificInfo);
 diff --git a/src/sdl/i_system.cpp b/src/sdl/i_system.cpp
-index bca8189..6eaeb3e 100644
+index bca8189d..6eaeb3ef 100644
 --- a/src/sdl/i_system.cpp
 +++ b/src/sdl/i_system.cpp
 @@ -152,6 +152,10 @@ static DWORD sig_start;
@@ -256,7 +265,7 @@ index bca8189..6eaeb3e 100644
  
  //
 diff --git a/src/sdl/i_system.h b/src/sdl/i_system.h
-index f0d3999..3f90236 100644
+index f0d39993..3f902367 100644
 --- a/src/sdl/i_system.h
 +++ b/src/sdl/i_system.h
 @@ -152,6 +152,9 @@ int I_FindAttr (findstate_t *fileinfo);
@@ -277,10 +286,10 @@ index f0d3999..3f90236 100644
  
  #endif
 diff --git a/src/sdl/sdlvideo.cpp b/src/sdl/sdlvideo.cpp
-index 8e6d640..6501329 100644
+index c4743000..3a533578 100644
 --- a/src/sdl/sdlvideo.cpp
 +++ b/src/sdl/sdlvideo.cpp
-@@ -328,9 +328,14 @@ SDLFB::SDLFB (int width, int height, bool fullscreen)
+@@ -305,9 +305,14 @@ SDLFB::SDLFB (int width, int height, bool fullscreen)
  	UpdatePending = false;
  	NotPaletted = false;
  	FlashAmount = 0;
@@ -295,7 +304,7 @@ index 8e6d640..6501329 100644
  
  	if (Screen == NULL)
  		return;
-@@ -402,7 +407,7 @@ void SDLFB::Update ()
+@@ -379,7 +384,7 @@ void SDLFB::Update ()
  
  	DrawRateStuff ();
  
@@ -305,7 +314,7 @@ index 8e6d640..6501329 100644
  	{
  		SEMAPHORE_WAIT(FPSLimitSemaphore)
 diff --git a/src/sound/i_sound.cpp b/src/sound/i_sound.cpp
-index 0bc4fc2..136de37 100644
+index 0bc4fc20..136de377 100644
 --- a/src/sound/i_sound.cpp
 +++ b/src/sound/i_sound.cpp
 @@ -246,10 +246,243 @@ public:
@@ -553,7 +562,7 @@ index 0bc4fc2..136de37 100644
  #else
  	/* Get command line options: */
 diff --git a/src/thingdef/thingdef.h b/src/thingdef/thingdef.h
-index 0d04ce2..7d7371c 100644
+index 0d04ce21..7d7371cf 100644
 --- a/src/thingdef/thingdef.h
 +++ b/src/thingdef/thingdef.h
 @@ -266,11 +266,11 @@ enum EDefinitionType
@@ -572,7 +581,7 @@ index 0d04ce2..7d7371c 100644
  
  
 diff --git a/src/zzautozend.cpp b/src/zzautozend.cpp
-index 6d7acfd..c03faf1 100644
+index 6d7acfd0..c03faf17 100644
 --- a/src/zzautozend.cpp
 +++ b/src/zzautozend.cpp
 @@ -60,11 +60,11 @@ void *YRegTail = 0;
@@ -593,7 +602,7 @@ index 6d7acfd..c03faf1 100644
  #else
  
 diff --git a/tools/lemon/CMakeLists.txt b/tools/lemon/CMakeLists.txt
-index 8fc99ac..e168d9b 100644
+index 8fc99acf..e168d9b7 100644
 --- a/tools/lemon/CMakeLists.txt
 +++ b/tools/lemon/CMakeLists.txt
 @@ -3,7 +3,6 @@ if( NOT CMAKE_CROSSCOMPILING )
