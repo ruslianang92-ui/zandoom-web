@@ -184,6 +184,33 @@ index 059214fa..02b61812 100644
  	lNumBytes = sendto( g_NetworkSocket, (const char*)g_ucHuffmanBuffer, iNumBytesOut, 0, reinterpret_cast<sockaddr*>(&SocketAddress), sizeof( SocketAddress ));
  
  	// If sendto returns -1, there was an error.
+diff --git a/src/sdl/critsec.h b/src/sdl/critsec.h
+index a3d6210a..c29b9efd 100644
+--- a/src/sdl/critsec.h
++++ b/src/sdl/critsec.h
+@@ -9,6 +9,15 @@
+ #include "SDL_thread.h"
+ #include "i_system.h"
+ 
++#ifdef __EMSCRIPTEN__
++// Browser: satu thread, dan SDL Emscripten tidak punya mutex.
++class FCriticalSection
++{
++public:
++	void Enter() {}
++	void Leave() {}
++};
++#else
+ class FCriticalSection
+ {
+ public:
+@@ -44,5 +53,6 @@ public:
+ private:
+ 	SDL_mutex *CritSec;
+ };
++#endif
+ 
+ #endif
 diff --git a/src/sdl/hardware.cpp b/src/sdl/hardware.cpp
 index f45de414..ac3d6f43 100644
 --- a/src/sdl/hardware.cpp
