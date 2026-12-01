@@ -121,6 +121,21 @@ index 3ed1a2ef..70e89e6c 100644
  #define APIENTRY
  #define APIENTRYP *
  #endif // __unix__ || __APPLE__
+diff --git a/src/gl/system/gl_framebuffer.cpp b/src/gl/system/gl_framebuffer.cpp
+index affa13a0..1f7a1352 100644
+--- a/src/gl/system/gl_framebuffer.cpp
++++ b/src/gl/system/gl_framebuffer.cpp
+@@ -225,7 +225,9 @@ void OpenGLFrameBuffer::Swap()
+ {
+ 	Finish.Reset();
+ 	Finish.Clock();
+-	glFinish();
++#ifndef __EMSCRIPTEN__
++	glFinish();	// di browser, penayangan sudah diatur browser
++#endif
+ 	if (needsetgamma) 
+ 	{
+ 		//DoSetGamma();
 diff --git a/src/gl/system/gl_interface.cpp b/src/gl/system/gl_interface.cpp
 index fccbf1be..f025d4b5 100644
 --- a/src/gl/system/gl_interface.cpp
@@ -375,7 +390,7 @@ index f0d39993..3f902367 100644
  
  #endif
 diff --git a/src/sdl/sdlglvideo.cpp b/src/sdl/sdlglvideo.cpp
-index 833be8f3..cf230975 100644
+index 833be8f3..35964240 100644
 --- a/src/sdl/sdlglvideo.cpp
 +++ b/src/sdl/sdlglvideo.cpp
 @@ -114,6 +114,14 @@ static MiniModeInfo WinModes[] =
@@ -393,13 +408,14 @@ index 833be8f3..cf230975 100644
  SDLGLVideo::SDLGLVideo (int parm)
  {
  	IteratorBits = 0;
-@@ -346,6 +354,13 @@ SDLGLFB::SDLGLFB (void *, int width, int height, int, int, bool fullscreen)
+@@ -346,6 +354,14 @@ SDLGLFB::SDLGLFB (void *, int width, int height, int, int, bool fullscreen)
  	if (Screen == NULL)
  		return;
  
 +#ifdef __EMSCRIPTEN__
 +	g_FBWidth = width;
 +	g_FBHeight = height;
++	setenv("LIBGL_NOERROR", "1", 1);	// lewati pengecekan galat di tiap panggilan
 +	set_getmainfbsize(zan_fbsize);
 +	initialize_gl4es();
 +#endif
@@ -407,7 +423,7 @@ index 833be8f3..cf230975 100644
  	m_supportsGamma = -1 != SDL_GetGammaRamp(m_origGamma[0], m_origGamma[1], m_origGamma[2]);
  	
  #if defined(__APPLE__)
-@@ -444,6 +459,9 @@ void SDLGLFB::NewRefreshRate ()
+@@ -444,6 +460,9 @@ void SDLGLFB::NewRefreshRate ()
  
  void SDLGLFB::SwapBuffers()
  {

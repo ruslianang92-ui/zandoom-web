@@ -106,7 +106,7 @@ jobs:
           set -o pipefail
           P="$PWD/prefix"
           SYS="$(em-config CACHE)/sysroot"
-          emcmake cmake -S zan -B build-web -DCMAKE_BUILD_TYPE=Release \
+          emcmake cmake -S zan -B build-web -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG" \
             -DIMPORT_EXECUTABLES="$PWD/native/ImportExecutables.cmake" \
             -DNO_ASM=ON -DNO_STRIP=ON -DNO_SOUND=ON -DNO_GL=OFF -DNO_GTK=ON -DRELEASE_WITH_DEBUG_FILE=OFF \
             -DFORCE_INTERNAL_ZLIB=ON -DFORCE_INTERNAL_BZIP2=ON -DFORCE_INTERNAL_JPEG=ON \
@@ -117,7 +117,7 @@ jobs:
             -DOPENGL_gl_LIBRARY="$P/lib/libzangl.a" -DOPENGL_glu_LIBRARY="$P/lib/libzanglu.a" \
             -DZSTD_INCLUDE_DIR="$P/include" -DZSTD_LIBRARY="$P/lib/libzstd.a" \
             -DCMAKE_C_FLAGS="-I$P/glinclude -I$P/include -fexceptions" -DCMAKE_CXX_FLAGS="-I$P/glinclude -I$P/include -fexceptions" \
-            -DCMAKE_EXE_LINKER_FLAGS="$P/lib/stubs.o $P/lib/libfts.a -fexceptions -sUSE_SDL=1 -sFULL_ES2=1 -sALLOW_MEMORY_GROWTH=1 -sFORCE_FILESYSTEM=1 -lidbfs.js -sASYNCIFY -sASYNCIFY_STACK_SIZE=1048576 -sSTACK_SIZE=5MB -sINITIAL_MEMORY=256MB -sMODULARIZE -sEXPORT_NAME=createZandronum -sENVIRONMENT=web -sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain --profiling-funcs" \
+            -DCMAKE_EXE_LINKER_FLAGS="$P/lib/stubs.o $P/lib/libfts.a -fexceptions -sUSE_SDL=1 -sFULL_ES2=1 -sALLOW_MEMORY_GROWTH=1 -sFORCE_FILESYSTEM=1 -lidbfs.js -sASYNCIFY -sASYNCIFY_STACK_SIZE=1048576 -sSTACK_SIZE=5MB -sINITIAL_MEMORY=256MB -sMODULARIZE -sEXPORT_NAME=createZandronum -sENVIRONMENT=web -sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain" \
             -DCMAKE_FIND_ROOT_PATH="$P" 2>&1 | tee logs/4-configure.log
 
       - name: Kompilasi engine
