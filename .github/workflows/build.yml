@@ -86,7 +86,7 @@ jobs:
           cp "$(find gl4es gl4es-build -name libGL.a | head -1)" "$P/lib/libzangl.a"
           mkdir -p glu-build
           for f in glu/src/libutil/*.c glu/src/libtess/*.c; do
-            emcc -O2 -include limits.h -Igl4es/include -Iglu/include -Iglu/src/include -c "$f" -o "glu-build/$(basename "$f" .c).o"
+            emcc -O2 -include limits.h -DUSE_MGL_NAMESPACE=1 -Igl4es/include -Iglu/include -Iglu/src/include -c "$f" -o "glu-build/$(basename "$f" .c).o"
           done 2>&1 | tee logs/3-glu.log
           emar rcs "$P/lib/libzanglu.a" glu-build/*.o
           mkdir -p "$P/glinclude/GL"

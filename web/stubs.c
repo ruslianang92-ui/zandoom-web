@@ -8,6 +8,7 @@
 #include <SDL_events.h>
 #include <SDL_keyboard.h>
 #include <SDL_mouse.h>
+#include <SDL_video.h>
 
 /* Gerak mouse relatif saat pointer terkunci (dipakai untuk melihat sekeliling). */
 EM_JS(void, zan_mouse_delta, (int *x, int *y), {
@@ -27,3 +28,6 @@ void SDL_GetKeyRepeat(int *delay, int *interval) { if (delay) *delay = 0; if (in
 int wordexp(const char *words, wordexp_t *result, int flags) { (void)words; (void)result; (void)flags; return WRDE_NOSPACE; }
 void wordfree(wordexp_t *result) { (void)result; }
 int sem_getvalue(sem_t *sem, int *value) { (void)sem; (void)value; errno = ENOSYS; return -1; }
+
+/* Gamma layar tidak bisa dibaca di browser. */
+int SDL_GetGammaRamp(Uint16 *red, Uint16 *green, Uint16 *blue) { (void)red; (void)green; (void)blue; return -1; }
