@@ -111,6 +111,46 @@ index 477a32ae..cb2e1a42 100644
  #endif
  
  struct FIntermissionDescriptor;
+diff --git a/src/gl/api/gl_api.h b/src/gl/api/gl_api.h
+index 3ed1a2ef..70e89e6c 100644
+--- a/src/gl/api/gl_api.h
++++ b/src/gl/api/gl_api.h
+@@ -1,4 +1,4 @@
+-#if defined(__unix__) || defined(__APPLE__)
++#if defined(__unix__) || defined(__APPLE__) || defined(__EMSCRIPTEN__)
+ #define APIENTRY
+ #define APIENTRYP *
+ #endif // __unix__ || __APPLE__
+diff --git a/src/gl/system/gl_interface.cpp b/src/gl/system/gl_interface.cpp
+index fccbf1be..f025d4b5 100644
+--- a/src/gl/system/gl_interface.cpp
++++ b/src/gl/system/gl_interface.cpp
+@@ -57,6 +57,12 @@ char myGlBeginCharArray[4] = {0,0,0,0};
+ #include <SDL.h>
+ #define wglGetProcAddress(x) (*SDL_GL_GetProcAddress)(x)
+ #endif
++#ifdef __EMSCRIPTEN__
++// Fungsi OpenGL harus berasal dari gl4es, bukan langsung dari WebGL.
++extern "C" void *gl4es_GetProcAddress(const char *name);
++#undef wglGetProcAddress
++#define wglGetProcAddress(x) gl4es_GetProcAddress(x)
++#endif
+ static void APIENTRY glBlendEquationDummy (GLenum mode);
+ 
+ 
+diff --git a/src/gl/system/gl_system.h b/src/gl/system/gl_system.h
+index 74c55285..728dc8fd 100644
+--- a/src/gl/system/gl_system.h
++++ b/src/gl/system/gl_system.h
+@@ -70,7 +70,7 @@
+ #if defined(__APPLE__)
+ #include <GL/glew.h>
+ #include <OpenGL/OpenGL.h>
+-#elif defined(__unix__)
++#elif defined(__unix__) || defined(__EMSCRIPTEN__)
+ #include <GL/glew.h>
+ // #include "gl/api/glext.h" [AK] Commented this out to fix compile errors on Fedora.
+ #else // !__APPLE__ && !__unix__
 diff --git a/src/network.cpp b/src/network.cpp
 index 059214fa..02b61812 100644
 --- a/src/network.cpp
@@ -212,10 +252,22 @@ index a3d6210a..c29b9efd 100644
  
  #endif
 diff --git a/src/sdl/hardware.cpp b/src/sdl/hardware.cpp
-index f45de414..ac3d6f43 100644
+index f45de414..59bc0bb7 100644
 --- a/src/sdl/hardware.cpp
 +++ b/src/sdl/hardware.cpp
-@@ -255,7 +255,7 @@ void I_ClosestResolution (int *width, int *height, int bits)
+@@ -126,6 +126,11 @@ void I_InitGraphics ()
+ 
+ #ifndef NO_GL
+ 	//currentrenderer = vid_renderer;
++#ifdef __EMSCRIPTEN__
++	// Renderer dipilih dari halaman: OpenGL, kecuali diberi -software.
++	currentrenderer = Args->CheckParm ("-software") ? 0 : 1;
++	vid_renderer = currentrenderer;
++#endif
+ 	if (currentrenderer==1) Video = new SDLGLVideo(0);
+ 	else Video = new SDLVideo (0);
+ #else
+@@ -255,7 +260,7 @@ void I_ClosestResolution (int *width, int *height, int bits)
  EXTERN_CVAR(Int, vid_maxfps);
  EXTERN_CVAR(Bool, cl_capfps);
  
@@ -312,6 +364,49 @@ index f0d39993..3f902367 100644
 +#endif
  
  #endif
+diff --git a/src/sdl/sdlglvideo.cpp b/src/sdl/sdlglvideo.cpp
+index 833be8f3..cf230975 100644
+--- a/src/sdl/sdlglvideo.cpp
++++ b/src/sdl/sdlglvideo.cpp
+@@ -114,6 +114,14 @@ static MiniModeInfo WinModes[] =
+ 
+ // CODE --------------------------------------------------------------------
+ 
++#ifdef __EMSCRIPTEN__
++// gl4es menerjemahkan OpenGL lama ke WebGL.
++extern "C" void initialize_gl4es(void);
++extern "C" void set_getmainfbsize(void (*callback)(int *, int *));
++static int g_FBWidth, g_FBHeight;
++static void zan_fbsize(int *width, int *height) { *width = g_FBWidth; *height = g_FBHeight; }
++#endif
++
+ SDLGLVideo::SDLGLVideo (int parm)
+ {
+ 	IteratorBits = 0;
+@@ -346,6 +354,13 @@ SDLGLFB::SDLGLFB (void *, int width, int height, int, int, bool fullscreen)
+ 	if (Screen == NULL)
+ 		return;
+ 
++#ifdef __EMSCRIPTEN__
++	g_FBWidth = width;
++	g_FBHeight = height;
++	set_getmainfbsize(zan_fbsize);
++	initialize_gl4es();
++#endif
++
+ 	m_supportsGamma = -1 != SDL_GetGammaRamp(m_origGamma[0], m_origGamma[1], m_origGamma[2]);
+ 	
+ #if defined(__APPLE__)
+@@ -444,6 +459,9 @@ void SDLGLFB::NewRefreshRate ()
+ 
+ void SDLGLFB::SwapBuffers()
+ {
++#ifdef __EMSCRIPTEN__
++	glFlush ();		// keluarkan gambar yang masih ditahan gl4es
++#endif
+ 	SDL_GL_SwapBuffers ();
+ }
+ 
 diff --git a/src/sdl/sdlvideo.cpp b/src/sdl/sdlvideo.cpp
 index c4743000..3a533578 100644
 --- a/src/sdl/sdlvideo.cpp

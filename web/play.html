@@ -18,6 +18,7 @@
   <input id="server" placeholder="alamat:port server (kosongkan untuk main sendiri)" size="45">
   <button id="leave" disabled>Keluar &amp; hapus file server</button>
 </p>
+<p><label><input id="gl" type="checkbox" checked> OpenGL (lihat atas-bawah dengan kamera 3D asli)</label></p>
 <p><input id="wad" type="file" accept=".wad"></p>
 <canvas id="canvas" width="640" height="480" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
 <pre id="log"></pre>
@@ -76,6 +77,11 @@
     }
   }
 
+  // OpenGL memakai stencil (untuk portal); canvas WebGL tidak memintanya sendiri.
+  const getContext = $('canvas').getContext.bind($('canvas'));
+  $('canvas').getContext = (type, attributes) =>
+    getContext(type, type.includes('webgl') ? { ...attributes, depth: true, stencil: true } : attributes);
+
   $('canvas').addEventListener('click', () => $('canvas').requestPointerLock());
 
   $('wad').onchange = async () => {
@@ -100,9 +106,9 @@
       const target = $('server').value.trim();
       const extra = target ? await connect(game, target) : [];
       game.FS.chdir('/game');
-      $('server').disabled = true;
+      $('server').disabled = $('gl').disabled = true;
       $('canvas').focus();
-      game.callMain(['-iwad', 'doom2.wad', '-width', '640', '-height', '480', ...extra]);
+      game.callMain(['-iwad', 'doom2.wad', '-width', '640', '-height', '480', ...($('gl').checked ? [] : ['-software']), ...extra]);
     } catch (e) {
       log('GALAT: ' + (e.stack || e.message || e));
     }
