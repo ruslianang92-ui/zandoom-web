@@ -314,10 +314,10 @@ index c4743000..3a533578 100644
  	{
  		SEMAPHORE_WAIT(FPSLimitSemaphore)
 diff --git a/src/sound/i_sound.cpp b/src/sound/i_sound.cpp
-index 0bc4fc20..136de377 100644
+index 0bc4fc20..268f040b 100644
 --- a/src/sound/i_sound.cpp
 +++ b/src/sound/i_sound.cpp
-@@ -246,10 +246,243 @@ public:
+@@ -246,10 +246,420 @@ public:
  	}
  };
  
@@ -420,6 +420,154 @@ index 0bc4fc20..136de377 100644
 +	if (suspend) ctx.suspend(); else ctx.resume();
 +});
 +
++// Musik: keluaran terpisah dari efek suara.
++EM_JS(int, zan_str_new, (), {
++	const s = Module.zanSnd;
++	if (!s.streams) s.streams = new Map();
++	if (!s.music) { s.music = s.ctx.createGain(); s.music.connect(s.ctx.destination); }
++	const gain = s.ctx.createGain();
++	gain.connect(s.music);
++	const id = s.next++;
++	s.streams.set(id, { gain, time: 0, nodes: new Set(), file: null });
++	return id;
++});
++EM_JS(void, zan_str_master, (float volume), {
++	const s = Module.zanSnd;
++	if (!s.music) { s.music = s.ctx.createGain(); s.music.connect(s.ctx.destination); }
++	s.music.gain.value = volume;
++});
++EM_JS(void, zan_str_volume, (int id, float volume), { Module.zanSnd.streams.get(id).gain.gain.value = volume; });
++// Detik audio yang sudah dijadwalkan tetapi belum diputar.
++EM_JS(float, zan_str_queued, (int id), {
++	const s = Module.zanSnd;
++	return Math.max(0, s.streams.get(id).time - s.ctx.currentTime);
++});
++// format: 0 = 8 bit, 1 = 16 bit, 2 = 32 bit, 3 = float
++EM_JS(void, zan_str_push, (int id, const void *data, int frames, int channels, int format, int rate), {
++	const s = Module.zanSnd;
++	const st = s.streams.get(id);
++	const buffer = s.ctx.createBuffer(channels, frames, rate);
++	for (let c = 0; c < channels; c++) {
++		const out = buffer.getChannelData(c);
++		for (let i = 0; i < frames; i++) {
++			const n = i * channels + c;
++			out[i] = format === 3 ? HEAPF32[(data >> 2) + n]
++				: format === 2 ? HEAP32[(data >> 2) + n] / 2147483648
++				: format === 1 ? HEAP16[(data >> 1) + n] / 32768
++				: HEAP8[data + n] / 128;
++		}
++	}
++	const node = s.ctx.createBufferSource();
++	node.buffer = buffer;
++	node.connect(st.gain);
++	st.time = Math.max(st.time, s.ctx.currentTime + 0.02);
++	node.start(st.time);
++	st.time += buffer.duration;
++	st.nodes.add(node);
++	node.onended = () => st.nodes.delete(node);
++	Module.zanMusicChunks = (Module.zanMusicChunks || 0) + 1;
++});
++// Musik berformat berkas (OGG, MP3, FLAC, WAV).
++EM_JS(void, zan_str_file, (int id, const unsigned char *data, int length), {
++	const s = Module.zanSnd;
++	const st = s.streams.get(id);
++	st.file = { buffer: null, failed: false, wanted: false, loop: false };
++	s.ctx.decodeAudioData(HEAPU8.slice(data, data + length).buffer).then(b => {
++		st.file.buffer = b;
++		if (st.file.wanted) st.file.play();
++	}, () => { st.file.failed = true; });
++	st.file.play = () => {
++		const node = s.ctx.createBufferSource();
++		node.buffer = st.file.buffer;
++		node.loop = st.file.loop;
++		node.connect(st.gain);
++		node.onended = () => { st.nodes.delete(node); if (!node.loop && st.file.wanted) st.file.failed = true; };
++		st.nodes.add(node);
++		node.start();
++	};
++});
++EM_JS(void, zan_str_start, (int id, int loop), {
++	const f = Module.zanSnd.streams.get(id).file;
++	if (!f) return;
++	f.wanted = true;
++	f.loop = !!loop;
++	if (f.buffer) f.play();
++});
++EM_JS(int, zan_str_failed, (int id), {
++	const f = Module.zanSnd.streams.get(id).file;
++	return f && f.failed ? 1 : 0;
++});
++EM_JS(void, zan_str_stop, (int id), {
++	const st = Module.zanSnd.streams.get(id);
++	if (st.file) st.file.wanted = false;
++	for (const node of st.nodes) { try { node.stop(); } catch (e) {} }
++	st.nodes.clear();
++	st.time = 0;
++});
++EM_JS(void, zan_str_delete, (int id), {
++	const s = Module.zanSnd;
++	s.streams.get(id).gain.disconnect();
++	s.streams.delete(id);
++});
++
++class WebStream;
++static TArray<WebStream *> g_WebStreams;
++
++class WebStream : public SoundStream
++{
++	SoundStreamCallback Callback;
++	void *UserData;
++	TArray<BYTE> Buffer;
++	int Id, Flags, Rate;
++	float Volume;
++	bool Playing, Paused, Ended;
++
++public:
++	WebStream (SoundStreamCallback callback, int buffbytes, int flags, int rate, void *userdata)
++		: Callback (callback), UserData (userdata), Flags (flags), Rate (rate), Volume (1.f), Playing (false), Paused (false), Ended (false)
++	{
++		Id = zan_str_new ();
++		if (callback != NULL) Buffer.Resize (buffbytes);
++		g_WebStreams.Push (this);
++	}
++	~WebStream ()
++	{
++		Stop ();
++		zan_str_delete (Id);
++		for (unsigned int i = 0; i < g_WebStreams.Size(); ++i)
++			if (g_WebStreams[i] == this) { g_WebStreams.Delete (i); break; }
++	}
++	void LoadFile (const BYTE *data, int length) { zan_str_file (Id, data, length); }
++	bool Play (bool looping, float volume)
++	{
++		Playing = true;
++		Paused = Ended = false;
++		SetVolume (volume);
++		if (Callback == NULL) zan_str_start (Id, looping || (Flags & SoundStream::Loop));
++		Pump ();
++		return true;
++	}
++	void Stop () { Playing = false; zan_str_stop (Id); }
++	void SetVolume (float volume) { Volume = volume; zan_str_volume (Id, Paused ? 0.f : Volume); }
++	bool SetPaused (bool paused) { Paused = paused; zan_str_volume (Id, Paused ? 0.f : Volume); return true; }
++	unsigned int GetPosition () { return 0; }
++	bool IsEnded () { return Callback == NULL ? !!zan_str_failed (Id) : (Ended && zan_str_queued (Id) <= 0.f); }
++	void Pump ()
++	{
++		if (!Playing || Paused || Ended || Callback == NULL) return;
++		int channels = (Flags & SoundStream::Mono) ? 1 : 2;
++		int format = (Flags & SoundStream::Float) ? 3 : (Flags & SoundStream::Bits32) ? 2 : (Flags & SoundStream::Bits8) ? 0 : 1;
++		int width = format >= 2 ? 4 : format == 1 ? 2 : 1;
++		int frames = Buffer.Size() / (channels * width);
++		// Siapkan sekitar seperempat detik di depan.
++		for (int i = 0; i < 8 && zan_str_queued (Id) < 0.25f; ++i)
++		{
++			if (!Callback (this, &Buffer[0], Buffer.Size(), UserData)) { Ended = true; break; }
++			zan_str_push (Id, &Buffer[0], frames, channels, format, Rate);
++		}
++	}
++};
++
 +class WebSoundRenderer : public NullSoundRenderer
 +{
 +	struct Voice { FISoundChannel *chan; int id; float volume; float rate; bool nopause; };
@@ -473,6 +621,33 @@ index 0bc4fc20..136de377 100644
 +	}
 +	bool IsNull () { return false; }
 +	void SetSfxVolume (float volume) { zan_snd_master (volume); }
++	void SetMusicVolume (float volume) { zan_str_master (volume); }
++	float GetOutputRate () { return 44100; }
++	SoundStream *CreateStream (SoundStreamCallback callback, int buffbytes, int flags, int samplerate, void *userdata)
++	{
++		return new WebStream (callback, buffbytes, flags, samplerate, userdata);
++	}
++	// offset -1: data ada di memori; selain itu nama berkas.
++	SoundStream *OpenStream (const char *filename_or_data, int flags, int offset, int length)
++	{
++		TArray<BYTE> data;
++		if (offset != -1)
++		{
++			FILE *file = fopen (filename_or_data, "rb");
++			if (file == NULL) return NULL;
++			if (length <= 0) { fseek (file, 0, SEEK_END); length = ftell (file) - offset; }
++			if (length <= 0) { fclose (file); return NULL; }
++			data.Resize (length);
++			fseek (file, offset, SEEK_SET);
++			length = (int)fread (&data[0], 1, length, file);
++			fclose (file);
++			filename_or_data = (const char *)&data[0];
++		}
++		if (length <= 0) return NULL;
++		WebStream *stream = new WebStream (NULL, 0, flags, 44100, NULL);
++		stream->LoadFile ((const BYTE *)filename_or_data, length);
++		return stream;
++	}
 +	SoundHandle LoadSound (BYTE *data, int length) { return Handle (zan_snd_file (data, length)); }
 +	SoundHandle LoadSoundRaw (BYTE *data, int length, int frequency, int channels, int bits, int loopstart, int loopend)
 +	{
@@ -532,6 +707,8 @@ index 0bc4fc20..136de377 100644
 +	}
 +	void UpdateSounds ()
 +	{
++		for (unsigned int j = 0; j < g_WebStreams.Size(); ++j)
++			g_WebStreams[j]->Pump ();
 +		for (int i = (int)Voices.Size() - 1; i >= 0; --i)
 +		{
 +			if (i < (int)Voices.Size() && zan_snd_ended (Voices[i].id))
@@ -561,6 +738,21 @@ index 0bc4fc20..136de377 100644
  	I_InitMusic ();
  #else
  	/* Get command line options: */
+diff --git a/src/sound/music_midistream.cpp b/src/sound/music_midistream.cpp
+index 07a642cf..d0d5411f 100644
+--- a/src/sound/music_midistream.cpp
++++ b/src/sound/music_midistream.cpp
+@@ -225,6 +225,10 @@ EMidiDevice MIDIStreamer::SelectMIDIDevice(EMidiDevice device)
+ 			- as fallback when both OPL and Timidity failed and snd_mididevice is >= 0
+ 	*/
+ 
++#ifdef __EMSCRIPTEN__
++	// Di browser hanya synth OPL bawaan yang tersedia (suara AdLib khas Doom).
++	return MDEV_OPL;
++#endif
+ 	// Choose the type of MIDI device we want.
+ 	if (device != MDEV_DEFAULT)
+ 	{
 diff --git a/src/thingdef/thingdef.h b/src/thingdef/thingdef.h
 index 0d04ce21..7d7371cf 100644
 --- a/src/thingdef/thingdef.h
