@@ -139,7 +139,7 @@ jobs:
           cp build-web/zandronum.js build-web/zandronum.wasm native/zandronum.pk3 web/play.html public/session.js out/
           cp out/play.html out/index.html
           cp zan/LICENSE.txt out/ && touch out/.nojekyll
-          printf 'Engine: %s commit %s\nPerubahan: https://github.com/%s/blob/%s/web/zan.patch\n' \
+          printf 'Engine: %s commit %s\nPerubahan: https://github.com/%s/blob/%s/web/zan.patch\nOpenGL: https://github.com/ptitSeb/gl4es dan https://github.com/ptitSeb/GLU\n' \
             "$ZAN_REPO" "$ZAN_COMMIT" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > out/SOURCE.txt
           cd out && git init -q -b build-output
           git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
