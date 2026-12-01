@@ -290,7 +290,7 @@ index d211c7d1..8734d136 100644
  		int s[4] = { SIGSEGV, SIGILL, SIGFPE, SIGBUS };
  		cc_install_handlers(argc, argv, 4, s, GAMENAMELOWERCASE "-crash.log", DoomSpecificInfo);
 diff --git a/src/sdl/i_system.cpp b/src/sdl/i_system.cpp
-index bca8189d..6eaeb3ef 100644
+index bca8189d..82193b20 100644
 --- a/src/sdl/i_system.cpp
 +++ b/src/sdl/i_system.cpp
 @@ -152,6 +152,10 @@ static DWORD sig_start;
@@ -343,6 +343,16 @@ index bca8189d..6eaeb3ef 100644
  }
  
  //
+@@ -921,6 +940,9 @@ SDL_Surface *cursorSurface = NULL;
+ SDL_Rect cursorBlit = {0, 0, 32, 32};
+ bool I_SetCursor(FTexture *cursorpic)
+ {
++#ifdef __EMSCRIPTEN__
++	return false;	// kursor sistem tidak dipakai di browser
++#endif
+ 	if (cursorpic != NULL && cursorpic->UseType != FTexture::TEX_Null)
+ 	{
+ 		// Must be no larger than 32x32.
 diff --git a/src/sdl/i_system.h b/src/sdl/i_system.h
 index f0d39993..3f902367 100644
 --- a/src/sdl/i_system.h
