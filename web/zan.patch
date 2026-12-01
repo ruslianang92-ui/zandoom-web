@@ -252,21 +252,21 @@ index a3d6210a..c29b9efd 100644
  
  #endif
 diff --git a/src/sdl/hardware.cpp b/src/sdl/hardware.cpp
-index f45de414..59bc0bb7 100644
+index f45de414..9335f9cf 100644
 --- a/src/sdl/hardware.cpp
 +++ b/src/sdl/hardware.cpp
-@@ -126,6 +126,11 @@ void I_InitGraphics ()
+@@ -146,6 +146,11 @@ static void I_DeleteRenderer()
  
- #ifndef NO_GL
- 	//currentrenderer = vid_renderer;
+ void I_CreateRenderer()
+ {
 +#ifdef __EMSCRIPTEN__
 +	// Renderer dipilih dari halaman: OpenGL, kecuali diberi -software.
-+	currentrenderer = Args->CheckParm ("-software") ? 0 : 1;
-+	vid_renderer = currentrenderer;
++	// Dijalankan sebelum I_InitGraphics, jadi keduanya selalu cocok.
++	vid_renderer = Args->CheckParm ("-software") ? 0 : 1;
 +#endif
- 	if (currentrenderer==1) Video = new SDLGLVideo(0);
- 	else Video = new SDLVideo (0);
- #else
+ 	currentrenderer = vid_renderer;
+ 	if (Renderer == NULL)
+ 	{
 @@ -255,7 +260,7 @@ void I_ClosestResolution (int *width, int *height, int bits)
  EXTERN_CVAR(Int, vid_maxfps);
  EXTERN_CVAR(Bool, cl_capfps);
