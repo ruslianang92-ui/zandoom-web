@@ -20,6 +20,7 @@
 </p>
 <p><label>Resolusi: <select id="res"><option value="320x240">320x240 (paling ringan)</option><option value="480x360">480x360</option><option value="640x480" selected>640x480</option></select></label>
 <label><input id="cap" type="checkbox"> Batasi 35 fps (meringankan beban)</label></p>
+<p><label>Mode VBO GL: <select id="vbo"><option value="2" selected>2 (cepat)</option><option value="0">0 (lambat, paling kompatibel)</option><option value="1">1</option></select></label></p>
 <p><label><input id="gl" type="checkbox"> OpenGL (kamera 3D asli untuk lihat atas-bawah; lantai bolong sedang diperbaiki)</label></p>
 <p><input id="wad" type="file" accept=".wad"></p>
 <canvas id="canvas" width="640" height="480" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
@@ -81,8 +82,16 @@
 
   // OpenGL memakai stencil (untuk portal); canvas WebGL tidak memintanya sendiri.
   const getContext = $('canvas').getContext.bind($('canvas'));
-  $('canvas').getContext = (type, attributes) =>
-    getContext(type, type.includes('webgl') ? { ...attributes, depth: true, stencil: true } : attributes);
+  // alpha:false supaya lantai/atap berwarna alfa <1 tidak "tembus" ke latar halaman (tampak hitam/bolong)
+  $('canvas').getContext = (type, attributes) => {
+    if (!type.includes('webgl')) return getContext(type, attributes);
+    const gl = getContext(type, { ...attributes, depth: true, stencil: true, alpha: false, antialias: false });
+    try {
+      const a = gl.getContextAttributes(), x = gl.getExtension('WEBGL_debug_renderer_info');
+      log(`[GL] ${type} depth=${gl.getParameter(gl.DEPTH_BITS)} stencil=${gl.getParameter(gl.STENCIL_BITS)} alpha=${a.alpha} gpu=${x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : '?'}`);
+    } catch (e) {}
+    return gl;
+  };
 
   let G = null;
   $('canvas').addEventListener('click', () => {
@@ -116,10 +125,10 @@
       const target = $('server').value.trim();
       const extra = target ? await connect(game, target) : [];
       game.FS.chdir('/game');
-      $('server').disabled = $('gl').disabled = $('res').disabled = $('cap').disabled = true;
+      $('server').disabled = $('gl').disabled = $('vbo').disabled = $('res').disabled = $('cap').disabled = true;
       $('canvas').focus();
       game.callMain(['-iwad', 'doom2.wad', '-width', $('res').value.split('x')[0], '-height', $('res').value.split('x')[1],
-        ...($('gl').checked ? ['+gl_usevbo', '2'] : ['-software']), ...($('cap').checked ? ['+cl_capfps', '1'] : []), ...extra]);
+        ...($('gl').checked ? ['+gl_usevbo', $('vbo').value] : ['-software']), ...($('cap').checked ? ['+cl_capfps', '1'] : []), ...extra]);
     } catch (e) {
       log('GALAT: ' + (e.stack || e.message || e));
     }
