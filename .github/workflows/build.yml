@@ -80,6 +80,16 @@ jobs:
           P="$PWD/prefix"
           fetch() { git init -q "$1" && git -C "$1" fetch -q --depth 1 "https://github.com/$2.git" "$3" && git -C "$1" checkout -q FETCH_HEAD; }
           fetch gl4es ptitSeb/gl4es 8b1a3da5d2331d0f88b70be25963182d46eed857
+          # Di Emscripten gl4es melewati tes perangkat keras sehingga highp (presisi float penuh di fragment
+          # shader) dianggap tidak ada; GPU Chromebook (Mali/PowerVR) lalu memakai fp16 dan hasilnya rusak.
+          python3 - <<'PYEOF'
+          p = 'gl4es/src/glx/hardext.c'
+          s = open(p).read()
+          old = "            hardext.fbo = 1; \n            hardext.blendcolor = 1;"
+          assert s.count(old) == 1
+          s = s.replace(old, "            hardext.fbo = 1; \n            if (!globals4es.nohighp) hardext.highp = 2;\n            hardext.blendcolor = 1;")
+          open(p, 'w').write(s)
+          PYEOF
           fetch glu ptitSeb/GLU 2fed2bda2b725d2b9e32c435b48d5141cc95827f
           (emcmake cmake -S gl4es -B gl4es-build -DCMAKE_BUILD_TYPE=Release -DNOX11=ON -DNOEGL=ON -DSTATICLIB=ON \
              && cmake --build gl4es-build -j4) 2>&1 | tee logs/3-gl4es.log

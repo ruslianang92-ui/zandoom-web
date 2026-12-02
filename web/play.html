@@ -115,6 +115,13 @@
       const pk3 = new Uint8Array(await res.arrayBuffer());
       log('Memuat engine...');
       const game = G = await createZandronum({ canvas: $('canvas'), print: log, printErr: log });
+      // GPU tanpa highp di fragment shader (jarang): minta gl4es memakai mediump
+      try {
+        const t = document.createElement('canvas').getContext('webgl');
+        const f = t.getShaderPrecisionFormat(t.FRAGMENT_SHADER, t.HIGH_FLOAT);
+        game.zanNoHighp = !(f && f.precision > 0);
+        log(`[GL] highp fragment: ${game.zanNoHighp ? 'tidak ada' : 'ada'}`);
+      } catch (e) {}
       await mountSaves(game);
       // Engine butuh folder config; tanpa ini berhenti dengan "Failed to create ~/.config".
       for (const d of ['/home/web_user/.config/zandronum', '/.config/zandronum', '/~/.config/zandronum'])
