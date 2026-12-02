@@ -20,7 +20,7 @@
 </p>
 <p><label>Resolusi: <select id="res"><option value="320x240">320x240 (paling ringan)</option><option value="480x360">480x360</option><option value="640x480" selected>640x480</option></select></label>
 <label><input id="cap" type="checkbox"> Batasi 35 fps (meringankan beban)</label></p>
-<p><label><input id="gl" type="checkbox"> OpenGL (kamera 3D asli untuk lihat atas-bawah; masih bermasalah: lag dan lubang di lantai)</label></p>
+<p><label><input id="gl" type="checkbox"> OpenGL (kamera 3D asli untuk lihat atas-bawah; lantai bolong sedang diperbaiki)</label></p>
 <p><input id="wad" type="file" accept=".wad"></p>
 <canvas id="canvas" width="640" height="480" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
 <pre id="log"></pre>
@@ -84,7 +84,15 @@
   $('canvas').getContext = (type, attributes) =>
     getContext(type, type.includes('webgl') ? { ...attributes, depth: true, stencil: true } : attributes);
 
-  $('canvas').addEventListener('click', () => $('canvas').requestPointerLock());
+  let G = null;
+  $('canvas').addEventListener('click', () => {
+    // di menu/konsol kursor harus terlihat: kunci pointer hanya saat bermain
+    if (G && G.zanNative !== false) return;
+    $('canvas').requestPointerLock();
+  });
+  document.addEventListener('pointerlockchange', () => {
+    const c = $('canvas'); if (document.pointerLockElement !== c && G) G.zanNative = true;
+  });
 
   $('wad').onchange = async () => {
     const file = $('wad').files[0];
@@ -97,7 +105,7 @@
       if (!res.ok) throw new Error('zandronum.pk3 gagal dimuat');
       const pk3 = new Uint8Array(await res.arrayBuffer());
       log('Memuat engine...');
-      const game = await createZandronum({ canvas: $('canvas'), print: log, printErr: log });
+      const game = G = await createZandronum({ canvas: $('canvas'), print: log, printErr: log });
       await mountSaves(game);
       // Engine butuh folder config; tanpa ini berhenti dengan "Failed to create ~/.config".
       for (const d of ['/home/web_user/.config/zandronum', '/.config/zandronum', '/~/.config/zandronum'])
