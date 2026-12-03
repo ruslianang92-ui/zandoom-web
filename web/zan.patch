@@ -267,6 +267,39 @@ index 059214fa..02b61812 100644
  	lNumBytes = sendto( g_NetworkSocket, (const char*)g_ucHuffmanBuffer, iNumBytesOut, 0, reinterpret_cast<sockaddr*>(&SocketAddress), sizeof( SocketAddress ));
  
  	// If sendto returns -1, there was an error.
+diff --git a/src/r_main.cpp b/src/r_main.cpp
+index 0fdc8833..84854cad 100644
+--- a/src/r_main.cpp
++++ b/src/r_main.cpp
+@@ -581,6 +581,17 @@ void R_SetupColormap(player_t *player)
+ //
+ //==========================================================================
+ 
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++extern int viewwindowx, viewwindowy;
++// Kirim sudut pandang dan area 3D ke halaman; bila halaman memproyeksikan ulang (kamera 3D tiruan),
++// mesin merender tanpa shear (dy = 0) dan halaman yang memutar kameranya.
++EM_JS(int, zan_view, (double pitch, int x, int y, int w, int h), {
++	Module.zanView = { p: pitch, x: x, y: y, w: w, h: h };
++	return Module.zan3d ? 1 : 0;
++});
++#endif
++
+ void R_SetupFreelook()
+ {
+ 	{
+@@ -594,6 +605,10 @@ void R_SetupFreelook()
+ 		{
+ 			dy = 0;
+ 		}
++#ifdef __EMSCRIPTEN__
++		if (zan_view (camera != NULL ? (double)viewpitch / (double)ANGLE_1 : 0.0, viewwindowx, viewwindowy, viewwidth, viewheight))
++			dy = 0;
++#endif
+ 
+ 		centeryfrac = (viewheight << (FRACBITS-1)) + dy;
+ 		centery = centeryfrac >> FRACBITS;
 diff --git a/src/sdl/critsec.h b/src/sdl/critsec.h
 index a3d6210a..c29b9efd 100644
 --- a/src/sdl/critsec.h

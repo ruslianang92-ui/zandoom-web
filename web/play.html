@@ -6,6 +6,8 @@
 <style>
   body { font: 15px system-ui, sans-serif; background: #111; color: #ddd; max-width: 660px; margin: 1rem auto; padding: 0 16px; }
   canvas { display: block; width: 100%; max-width: 640px; background: #000; image-rendering: pixelated; }
+  #stage { position: relative; max-width: 640px; }
+  #view { position: absolute; left: 0; top: 0; pointer-events: none; }
   pre { height: 12rem; overflow: auto; background: #000; padding: 8px; font-size: 12px; white-space: pre-wrap; }
   a { color: #9cf; }
 </style>
@@ -20,13 +22,9 @@
 </p>
 <p><label>Resolusi: <select id="res"><option value="320x240">320x240 (paling ringan)</option><option value="480x360">480x360</option><option value="640x480" selected>640x480</option></select></label>
 <label><input id="cap" type="checkbox"> Batasi 35 fps (meringankan beban)</label></p>
-<p><label>Mode VBO GL: <select id="vbo"><option value="2" selected>2 (cepat)</option><option value="0">0 (lambat, paling kompatibel)</option><option value="1">1</option></select></label></p>
-<p><label><input id="gl" type="checkbox"> OpenGL (kamera 3D asli untuk lihat atas-bawah; lantai bolong sedang diperbaiki)</label></p>
-<details><summary>Opsi lanjutan GL (untuk diagnosis)</summary>
-<input id="dbg" size="70" placeholder="contoh: LIBGL_BEGINEND=0 +gl_texture_filter 0">
-<br><small>Awalan LIBGL_ = opsi gl4es; selebihnya = argumen mesin (cvar, misal +gl_lightmode 8). Pisahkan dengan spasi.</small></details>
+<p><label><input id="cam3d" type="checkbox" checked> Kamera 3D tiruan (eksperimen): kamera diputar di halaman, bukan digeser. Sudut lihat atas-bawah terbatas sekitar 17&deg;.</label></p>
 <p><input id="wad" type="file" accept=".wad"></p>
-<canvas id="canvas" width="640" height="480" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+<div id="stage"><canvas id="canvas" width="640" height="480" tabindex="0" oncontextmenu="event.preventDefault()"></canvas><canvas id="view" width="640" height="480" hidden></canvas></div>
 <pre id="log"></pre>
 <p><a href="LICENSE.txt">Lisensi Zandronum</a> · <a href="SOURCE.txt">Sumber kode</a></p>
 <script src="zandronum.js"></script>
@@ -83,18 +81,60 @@
     }
   }
 
-  // OpenGL memakai stencil (untuk portal); canvas WebGL tidak memintanya sendiri.
-  const getContext = $('canvas').getContext.bind($('canvas'));
-  // alpha:false supaya lantai/atap berwarna alfa <1 tidak "tembus" ke latar halaman (tampak hitam/bolong)
-  $('canvas').getContext = (type, attributes) => {
-    if (!type.includes('webgl')) return getContext(type, attributes);
-    const gl = getContext(type, { ...attributes, depth: true, stencil: true, alpha: false, antialias: false });
-    try {
-      const a = gl.getContextAttributes(), x = gl.getExtension('WEBGL_debug_renderer_info');
-      log(`[GL] ${type} depth=${gl.getParameter(gl.DEPTH_BITS)} stencil=${gl.getParameter(gl.STENCIL_BITS)} alpha=${a.alpha} gpu=${x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : '?'}`);
-    } catch (e) {}
-    return gl;
-  };
+
+  // Kamera 3D tiruan: mesin merender tanpa shear dengan FOV lebar (SRC_FOV); di sini gambar area 3D
+  // diproyeksikan ulang dengan rotasi kamera sungguhan (homografi) pada FOV tampilan (OUT_FOV).
+  const SRC_FOV = 115, OUT_FOV = 80, MAX_PITCH = 17;
+  function startView(game) {
+    const src = $('canvas'), out = $('view');
+    const gl = out.getContext('webgl', { alpha: false, antialias: false, depth: false });
+    if (!gl) { log('WebGL tidak tersedia; kamera 3D tiruan dimatikan.'); game.zan3d = false; return; }
+    const sh = (t, c) => { const o = gl.createShader(t); gl.shaderSource(o, c); gl.compileShader(o);
+      if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }'));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision highp float;
+      uniform sampler2D tex; uniform vec2 res; uniform vec4 rect; uniform float d, tfs, tfo; uniform float on;
+      void main() {
+        vec2 p = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y);
+        vec2 s = p;
+        if (on > .5 && p.x >= rect.x && p.y >= rect.y && p.x < rect.x + rect.z && p.y < rect.y + rect.w) {
+          vec2 c = rect.xy + rect.zw * .5, dd = p - c;
+          float fo = rect.z * .5 / tfo, fs = rect.z * .5 / tfs;
+          float y2 = dd.y * cos(d) + fo * sin(d), z2 = fo * cos(d) - dd.y * sin(d);
+          s = c + fs * vec2(dd.x, y2) / max(z2, .001);
+          if (z2 <= .001 || s.x < rect.x || s.y < rect.y || s.x >= rect.x + rect.z || s.y >= rect.y + rect.w) { gl_FragColor = vec4(0., 0., 0., 1.); return; }
+        }
+        gl_FragColor = vec4(texture2D(tex, s / res).rgb, 1.);
+      }`));
+    gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+    gl.useProgram(pr);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    const u = n => gl.getUniformLocation(pr, n);
+    const tan = deg => Math.tan(deg * Math.PI / 360);
+    out.hidden = false;
+    const frame = () => {
+      requestAnimationFrame(frame);
+      if (src.width < 2) return;
+      if (out.width !== src.width || out.height !== src.height) { out.width = src.width; out.height = src.height; }
+      gl.viewport(0, 0, out.width, out.height);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      const v = game.zanView;
+      // Di menu/konsol (kursor bebas) layar ditampilkan apa adanya.
+      const on = v && game.zanNative === false && v.w > 0;
+      const d = on ? Math.max(-MAX_PITCH, Math.min(MAX_PITCH, v.p)) * Math.PI / 180 : 0;
+      gl.uniform1i(u('tex'), 0); gl.uniform2f(u('res'), out.width, out.height);
+      gl.uniform4f(u('rect'), on ? v.x : 0, on ? v.y : 0, on ? v.w : 1, on ? v.h : 1);
+      gl.uniform1f(u('d'), d); gl.uniform1f(u('tfs'), tan(SRC_FOV)); gl.uniform1f(u('tfo'), tan(OUT_FOV)); gl.uniform1f(u('on'), on ? 1 : 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    };
+    requestAnimationFrame(frame);
+  }
 
   let G = null;
   $('canvas').addEventListener('click', () => {
@@ -118,13 +158,6 @@
       const pk3 = new Uint8Array(await res.arrayBuffer());
       log('Memuat engine...');
       const game = G = await createZandronum({ canvas: $('canvas'), print: log, printErr: log });
-      // GPU tanpa highp di fragment shader (jarang): minta gl4es memakai mediump
-      try {
-        const t = document.createElement('canvas').getContext('webgl');
-        const f = t.getShaderPrecisionFormat(t.FRAGMENT_SHADER, t.HIGH_FLOAT);
-        game.zanNoHighp = !(f && f.precision > 0);
-        log(`[GL] highp fragment: ${game.zanNoHighp ? 'tidak ada' : 'ada'}`);
-      } catch (e) {}
       await mountSaves(game);
       // Engine butuh folder config; tanpa ini berhenti dengan "Failed to create ~/.config".
       for (const d of ['/home/web_user/.config/zandronum', '/.config/zandronum', '/~/.config/zandronum'])
@@ -135,14 +168,14 @@
       const target = $('server').value.trim();
       const extra = target ? await connect(game, target) : [];
       game.FS.chdir('/game');
-      const dbg = ($('dbg').value || '').split(/\s+/).filter(Boolean);
-      game.zanEnv = ['LIBGL_BEGINEND=0', 'LIBGL_NODEPTHTEX=1', 'LIBGL_NOTEXMAT=1', ...dbg.filter(t => /^LIBGL_\w+=/.test(t))].join(',');  // bawaan: terbukti mengurangi lantai bolong
-      const dbgArgs = dbg.filter(t => !/^LIBGL_\w+=/.test(t));
-      if (dbg.length) log('[opsi lanjutan] ' + dbg.join(' '));
-      $('server').disabled = $('gl').disabled = $('vbo').disabled = $('res').disabled = $('cap').disabled = $('dbg').disabled = true;
+      const cam3d = $('cam3d').checked;
+      game.zan3d = cam3d;
+      $('server').disabled = $('res').disabled = $('cap').disabled = $('cam3d').disabled = true;
+      if (cam3d) startView(game);
       $('canvas').focus();
-      game.callMain(['-iwad', 'doom2.wad', '-width', $('res').value.split('x')[0], '-height', $('res').value.split('x')[1],
-        ...($('gl').checked ? ['+gl_usevbo', $('vbo').value, '+gl_texture_filter', '0', '+gl_lightmode', '8'] : ['-software']), ...($('cap').checked ? ['+cl_capfps', '1'] : []), ...dbgArgs, ...extra]);
+      game.callMain(['-iwad', 'doom2.wad', '-width', $('res').value.split('x')[0], '-height', $('res').value.split('x')[1], '-software',
+        ...(cam3d ? ['+fov', String(SRC_FOV), '+maxviewpitch', String(MAX_PITCH), '+crosshair', '0'] : []),
+        ...($('cap').checked ? ['+cl_capfps', '1'] : []), ...extra]);
     } catch (e) {
       log('GALAT: ' + (e.stack || e.message || e));
     }
