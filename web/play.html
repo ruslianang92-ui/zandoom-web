@@ -136,13 +136,13 @@
       const extra = target ? await connect(game, target) : [];
       game.FS.chdir('/game');
       const dbg = ($('dbg').value || '').split(/\s+/).filter(Boolean);
-      game.zanEnv = ['LIBGL_BEGINEND=0', ...dbg.filter(t => /^LIBGL_\w+=/.test(t))].join(',');  // bawaan: terbukti mengurangi lantai bolong
+      game.zanEnv = ['LIBGL_BEGINEND=0', 'LIBGL_NODEPTHTEX=1', 'LIBGL_NOTEXMAT=1', ...dbg.filter(t => /^LIBGL_\w+=/.test(t))].join(',');  // bawaan: terbukti mengurangi lantai bolong
       const dbgArgs = dbg.filter(t => !/^LIBGL_\w+=/.test(t));
       if (dbg.length) log('[opsi lanjutan] ' + dbg.join(' '));
       $('server').disabled = $('gl').disabled = $('vbo').disabled = $('res').disabled = $('cap').disabled = $('dbg').disabled = true;
       $('canvas').focus();
       game.callMain(['-iwad', 'doom2.wad', '-width', $('res').value.split('x')[0], '-height', $('res').value.split('x')[1],
-        ...($('gl').checked ? ['+gl_usevbo', $('vbo').value, '+gl_texture_filter', '0'] : ['-software']), ...($('cap').checked ? ['+cl_capfps', '1'] : []), ...dbgArgs, ...extra]);
+        ...($('gl').checked ? ['+gl_usevbo', $('vbo').value, '+gl_texture_filter', '0', '+gl_lightmode', '8'] : ['-software']), ...($('cap').checked ? ['+cl_capfps', '1'] : []), ...dbgArgs, ...extra]);
     } catch (e) {
       log('GALAT: ' + (e.stack || e.message || e));
     }
