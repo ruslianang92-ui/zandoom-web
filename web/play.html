@@ -104,7 +104,7 @@
 
   // Kamera 3D tiruan: mesin merender tanpa shear dengan FOV lebar (SRC_FOV); di sini gambar area 3D
   // diproyeksikan ulang dengan rotasi kamera sungguhan (homografi) pada FOV tampilan (OUT_FOV).
-  const SRC_FOV = 115, OUT_FOV = 80, MAX_PITCH = 17;
+  const SRC_FOV = 120, OUT_FOV = 75, MAX_PITCH = 30;
   function startView(game) {
     const src = $('canvas'), out = $('view');
     const gl = out.getContext('webgl', { alpha: false, antialias: false, depth: false });
@@ -114,7 +114,7 @@
     const pr = gl.createProgram();
     gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }'));
     gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision highp float;
-      uniform sampler2D tex; uniform vec2 res; uniform vec4 rect; uniform float d, tfs, tfo; uniform float on;
+      uniform sampler2D tex; uniform vec2 res; uniform vec4 rect; uniform float d, tfs, tfo, shift; uniform float on;
       void main() {
         vec2 p = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y);
         vec2 s = p;
@@ -122,7 +122,7 @@
           vec2 c = rect.xy + rect.zw * .5, dd = p - c;
           float fo = rect.z * .5 / tfo, fs = rect.z * .5 / tfs;
           float y2 = dd.y * cos(d) + fo * sin(d), z2 = fo * cos(d) - dd.y * sin(d);
-          s = c + fs * vec2(dd.x, y2) / max(z2, .001);
+          s = c + vec2(0., shift) + fs * vec2(dd.x, y2) / max(z2, .001);
           if (z2 <= .001 || s.x < rect.x || s.y < rect.y || s.x >= rect.x + rect.z || s.y >= rect.y + rect.w) { gl_FragColor = vec4(0., 0., 0., 1.); return; }
         }
         gl_FragColor = vec4(texture2D(tex, s / res).rgb, 1.);
@@ -150,7 +150,7 @@
       const d = on ? Math.max(-MAX_PITCH, Math.min(MAX_PITCH, v.p)) * Math.PI / 180 : 0;
       gl.uniform1i(u('tex'), 0); gl.uniform2f(u('res'), out.width, out.height);
       gl.uniform4f(u('rect'), on ? v.x : 0, on ? v.y : 0, on ? v.w : 1, on ? v.h : 1);
-      gl.uniform1f(u('d'), d); gl.uniform1f(u('tfs'), tan(SRC_FOV)); gl.uniform1f(u('tfo'), tan(OUT_FOV)); gl.uniform1f(u('on'), on ? 1 : 0);
+      gl.uniform1f(u('shift'), on ? v.s : 0); gl.uniform1f(u('d'), d); gl.uniform1f(u('tfs'), tan(SRC_FOV)); gl.uniform1f(u('tfo'), tan(OUT_FOV)); gl.uniform1f(u('on'), on ? 1 : 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     };
     requestAnimationFrame(frame);

@@ -268,7 +268,7 @@ index 059214fa..02b61812 100644
  
  	// If sendto returns -1, there was an error.
 diff --git a/src/r_main.cpp b/src/r_main.cpp
-index 0fdc8833..84854cad 100644
+index 0fdc8833..cbc3f146 100644
 --- a/src/r_main.cpp
 +++ b/src/r_main.cpp
 @@ -581,6 +581,17 @@ void R_SetupColormap(player_t *player)
@@ -279,9 +279,9 @@ index 0fdc8833..84854cad 100644
 +#include <emscripten.h>
 +extern int viewwindowx, viewwindowy;
 +// Kirim sudut pandang dan area 3D ke halaman; bila halaman memproyeksikan ulang (kamera 3D tiruan),
-+// mesin merender tanpa shear (dy = 0) dan halaman yang memutar kameranya.
-+EM_JS(int, zan_view, (double pitch, int x, int y, int w, int h), {
-+	Module.zanView = { p: pitch, x: x, y: y, w: w, h: h };
++// mesin merender dengan geser (lens shift) dan halaman memutar kamera sungguhan (rotasi, bukan geser).
++EM_JS(int, zan_view, (double pitch, int x, int y, int w, int h, double shift), {
++	Module.zanView = { p: pitch, x: x, y: y, w: w, h: h, s: shift };
 +	return Module.zan3d ? 1 : 0;
 +});
 +#endif
@@ -289,13 +289,12 @@ index 0fdc8833..84854cad 100644
  void R_SetupFreelook()
  {
  	{
-@@ -594,6 +605,10 @@ void R_SetupFreelook()
+@@ -594,6 +605,9 @@ void R_SetupFreelook()
  		{
  			dy = 0;
  		}
 +#ifdef __EMSCRIPTEN__
-+		if (zan_view (camera != NULL ? (double)viewpitch / (double)ANGLE_1 : 0.0, viewwindowx, viewwindowy, viewwidth, viewheight))
-+			dy = 0;
++		zan_view (camera != NULL ? (double)viewpitch / (double)ANGLE_1 : 0.0, viewwindowx, viewwindowy, viewwidth, viewheight, (double)dy / 65536.0);
 +#endif
  
  		centeryfrac = (viewheight << (FRACBITS-1)) + dy;
