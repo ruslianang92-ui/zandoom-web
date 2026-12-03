@@ -169,12 +169,12 @@
       const extra = target ? await connect(game, target) : [];
       game.FS.chdir('/game');
       const cam3d = $('cam3d').checked;
-      game.zan3d = cam3d;
+      game.zan3d = cam3d; game.zanMaxPitch = MAX_PITCH;
       $('server').disabled = $('res').disabled = $('cap').disabled = $('cam3d').disabled = true;
       if (cam3d) startView(game);
       $('canvas').focus();
       game.callMain(['-iwad', 'doom2.wad', '-width', $('res').value.split('x')[0], '-height', $('res').value.split('x')[1], '-software',
-        ...(cam3d ? ['+fov', String(SRC_FOV), '+maxviewpitch', String(MAX_PITCH), '+crosshair', '0'] : []),
+        ...(cam3d ? ['+fov', String(SRC_FOV), '+freelook', '1', '+crosshair', '0'] : []),
         ...($('cap').checked ? ['+cl_capfps', '1'] : []), ...extra]);
     } catch (e) {
       log('GALAT: ' + (e.stack || e.message || e));

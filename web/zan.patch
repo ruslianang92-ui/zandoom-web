@@ -300,6 +300,27 @@ index 0fdc8833..84854cad 100644
  
  		centeryfrac = (viewheight << (FRACBITS-1)) + dy;
  		centery = centeryfrac >> FRACBITS;
+diff --git a/src/r_swrenderer.cpp b/src/r_swrenderer.cpp
+index 9c67c77e..279e0a81 100644
+--- a/src/r_swrenderer.cpp
++++ b/src/r_swrenderer.cpp
+@@ -179,8 +179,16 @@ void FSoftwareRenderer::DrawRemainingPlayerSprites()
+ #define MAX_DN_ANGLE	56		// Max looking down angle
+ #define MAX_UP_ANGLE	32		// Max looking up angle
+ 
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++EM_JS(int, zan_pitchlimit, (), { return Module.zan3d ? (Module.zanMaxPitch | 0) : 0; });
++#endif
++
+ int FSoftwareRenderer::GetMaxViewPitch(bool down)
+ {
++#ifdef __EMSCRIPTEN__
++	if (int lim = zan_pitchlimit()) return lim;	// kamera 3D tiruan: batas sudut sesuai jangkauan proyeksi ulang
++#endif
+ 	// [BB] The user can restore ZDoom's freelook limit.
+ 	return down ? MAX_DN_ANGLE : ( cl_oldfreelooklimit ? MAX_UP_ANGLE : 56 );
+ }
 diff --git a/src/sdl/critsec.h b/src/sdl/critsec.h
 index a3d6210a..c29b9efd 100644
 --- a/src/sdl/critsec.h
