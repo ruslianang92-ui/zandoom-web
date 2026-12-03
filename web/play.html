@@ -22,6 +22,9 @@
 <label><input id="cap" type="checkbox"> Batasi 35 fps (meringankan beban)</label></p>
 <p><label>Mode VBO GL: <select id="vbo"><option value="2" selected>2 (cepat)</option><option value="0">0 (lambat, paling kompatibel)</option><option value="1">1</option></select></label></p>
 <p><label><input id="gl" type="checkbox"> OpenGL (kamera 3D asli untuk lihat atas-bawah; lantai bolong sedang diperbaiki)</label></p>
+<details><summary>Opsi lanjutan GL (untuk diagnosis)</summary>
+<input id="dbg" size="70" placeholder="contoh: LIBGL_BEGINEND=0 +gl_texture_filter 0">
+<br><small>Awalan LIBGL_ = opsi gl4es; selebihnya = argumen mesin (cvar, misal +gl_lightmode 8). Pisahkan dengan spasi.</small></details>
 <p><input id="wad" type="file" accept=".wad"></p>
 <canvas id="canvas" width="640" height="480" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
 <pre id="log"></pre>
@@ -132,10 +135,14 @@
       const target = $('server').value.trim();
       const extra = target ? await connect(game, target) : [];
       game.FS.chdir('/game');
-      $('server').disabled = $('gl').disabled = $('vbo').disabled = $('res').disabled = $('cap').disabled = true;
+      const dbg = ($('dbg').value || '').split(/\s+/).filter(Boolean);
+      game.zanEnv = dbg.filter(t => /^LIBGL_\w+=/.test(t)).join(',');
+      const dbgArgs = dbg.filter(t => !/^LIBGL_\w+=/.test(t));
+      if (dbg.length) log('[opsi lanjutan] ' + dbg.join(' '));
+      $('server').disabled = $('gl').disabled = $('vbo').disabled = $('res').disabled = $('cap').disabled = $('dbg').disabled = true;
       $('canvas').focus();
       game.callMain(['-iwad', 'doom2.wad', '-width', $('res').value.split('x')[0], '-height', $('res').value.split('x')[1],
-        ...($('gl').checked ? ['+gl_usevbo', $('vbo').value] : ['-software']), ...($('cap').checked ? ['+cl_capfps', '1'] : []), ...extra]);
+        ...($('gl').checked ? ['+gl_usevbo', $('vbo').value] : ['-software']), ...($('cap').checked ? ['+cl_capfps', '1'] : []), ...dbgArgs, ...extra]);
     } catch (e) {
       log('GALAT: ' + (e.stack || e.message || e));
     }

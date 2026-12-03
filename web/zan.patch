@@ -435,21 +435,34 @@ index f0d39993..3f902367 100644
  
  #endif
 diff --git a/src/sdl/sdlglvideo.cpp b/src/sdl/sdlglvideo.cpp
-index 833be8f3..00574e4c 100644
+index 833be8f3..094b47e6 100644
 --- a/src/sdl/sdlglvideo.cpp
 +++ b/src/sdl/sdlglvideo.cpp
-@@ -16,6 +16,10 @@
+@@ -16,6 +16,23 @@
  #include "c_console.h"
  
  #include "sdlglvideo.h"
 +#ifdef __EMSCRIPTEN__
 +#include <emscripten.h>
 +EM_JS(int, zan_nohighp, (), { return Module.zanNoHighp ? 1 : 0; });
++EM_JS(char*, zan_envlist, (), { return stringToNewUTF8(Module.zanEnv || ""); });
++static void zan_apply_env()
++{
++	// opsi debug dari halaman: "LIBGL_X=1,LIBGL_Y=2"
++	char *l = zan_envlist();
++	for (char *p = strtok(l, ","); p; p = strtok(NULL, ","))
++	{
++		char *e = strchr(p, '=');
++		if (e) { *e = 0; setenv(p, e + 1, 1); }
++	}
++	free(l);
++}
++
 +#endif
  #include "gl/system/gl_system.h"
  #include "r_defs.h"
  #include "gl/gl_functions.h"
-@@ -114,6 +118,14 @@ static MiniModeInfo WinModes[] =
+@@ -114,6 +131,14 @@ static MiniModeInfo WinModes[] =
  
  // CODE --------------------------------------------------------------------
  
@@ -464,14 +477,16 @@ index 833be8f3..00574e4c 100644
  SDLGLVideo::SDLGLVideo (int parm)
  {
  	IteratorBits = 0;
-@@ -346,6 +358,15 @@ SDLGLFB::SDLGLFB (void *, int width, int height, int, int, bool fullscreen)
+@@ -346,6 +371,17 @@ SDLGLFB::SDLGLFB (void *, int width, int height, int, int, bool fullscreen)
  	if (Screen == NULL)
  		return;
  
 +#ifdef __EMSCRIPTEN__
 +	g_FBWidth = width;
 +	g_FBHeight = height;
-+	if (zan_nohighp()) setenv("LIBGL_NOHIGHP", "1", 1);	// GPU tanpa presisi tinggi di fragment shader
++	if (zan_nohighp()) setenv("LIBGL_NOHIGHP", "1", 1);
++	zan_apply_env();
++	if (0) setenv("LIBGL_NOHIGHP", "1", 1);	// GPU tanpa presisi tinggi di fragment shader
 +	setenv("LIBGL_NOERROR", "1", 1);	// lewati pengecekan galat di tiap panggilan
 +	set_getmainfbsize(zan_fbsize);
 +	initialize_gl4es();
@@ -480,7 +495,7 @@ index 833be8f3..00574e4c 100644
  	m_supportsGamma = -1 != SDL_GetGammaRamp(m_origGamma[0], m_origGamma[1], m_origGamma[2]);
  	
  #if defined(__APPLE__)
-@@ -444,6 +465,9 @@ void SDLGLFB::NewRefreshRate ()
+@@ -444,6 +480,9 @@ void SDLGLFB::NewRefreshRate ()
  
  void SDLGLFB::SwapBuffers()
  {
