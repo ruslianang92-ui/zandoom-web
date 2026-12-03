@@ -122,7 +122,7 @@ index 3ed1a2ef..70e89e6c 100644
  #define APIENTRYP *
  #endif // __unix__ || __APPLE__
 diff --git a/src/gl/scene/gl_scene.cpp b/src/gl/scene/gl_scene.cpp
-index 69c64f01..c3e8c9f5 100644
+index 69c64f01..d65bb435 100644
 --- a/src/gl/scene/gl_scene.cpp
 +++ b/src/gl/scene/gl_scene.cpp
 @@ -268,7 +268,11 @@ void FGLRenderer::SetProjection(float fov, float ratio, float fovratio, float ey
@@ -137,6 +137,18 @@ index 69c64f01..c3e8c9f5 100644
  	else
  	{
  		const float zNear = 5.0f;
+@@ -894,8 +898,11 @@ sector_t * FGLRenderer::RenderViewpoint (AActor * camera, GL_IRECT * bounds, flo
+ 	// [BB] Check if stereo rendering is supported.
+ 	GLboolean supportsStereo = false;
+ 	GLboolean supportsBuffered = false;
++#ifndef __EMSCRIPTEN__
++	// gl4es tidak mengisi GL_STEREO: variabel bisa berisi sampah dan memicu render stereo dua kali
+ 	glGetBooleanv(GL_STEREO, &supportsStereo);
+ 	glGetBooleanv(GL_DOUBLEBUFFER, &supportsBuffered);
++#endif
+ 	const bool renderStereo = (supportsStereo && supportsBuffered && toscreen);
+ 
+ 	sector_t * retval;
 diff --git a/src/gl/system/gl_framebuffer.cpp b/src/gl/system/gl_framebuffer.cpp
 index affa13a0..1f7a1352 100644
 --- a/src/gl/system/gl_framebuffer.cpp
