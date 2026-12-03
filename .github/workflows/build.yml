@@ -146,7 +146,7 @@ jobs:
       - name: Terbitkan hasil build ke branch build-output
         run: |
           mkdir out
-          cp build-web/zandronum.js build-web/zandronum.wasm native/zandronum.pk3 web/play.html public/session.js out/
+          cp build-web/zandronum.js build-web/zandronum.wasm native/zandronum.pk3 web/play.html web/gltest.html public/session.js out/
           cp out/play.html out/index.html
           cp zan/LICENSE.txt out/ && touch out/.nojekyll
           printf 'Engine: %s commit %s\nPerubahan: https://github.com/%s/blob/%s/web/zan.patch\nOpenGL: https://github.com/ptitSeb/gl4es dan https://github.com/ptitSeb/GLU\n' \

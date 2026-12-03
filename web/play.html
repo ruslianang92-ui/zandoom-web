@@ -22,7 +22,14 @@
 </p>
 <p><label>Resolusi: <select id="res"><option value="320x240">320x240 (paling ringan)</option><option value="480x360">480x360</option><option value="640x480" selected>640x480</option></select></label>
 <label><input id="cap" type="checkbox"> Batasi 35 fps (meringankan beban)</label></p>
-<p><label><input id="cam3d" type="checkbox" checked> Kamera 3D tiruan (eksperimen): kamera diputar di halaman, bukan digeser. Sudut lihat atas-bawah terbatas sekitar 17&deg;.</label></p>
+<p><label>Kamera / renderer: <select id="cam">
+<option value="gl" selected>Kamera 3D asli (OpenGL)</option>
+<option value="fake">Kamera 3D tiruan (software, sudut terbatas)</option>
+<option value="shear">Software biasa (geser, tanpa 3D)</option></select></label>
+<small><a href="gltest.html">tes GPU</a></small></p>
+<details><summary>Opsi lanjutan GL (untuk diagnosis)</summary>
+<input id="dbg" size="70" placeholder="contoh: LIBGL_BEGINEND=0 +gl_texture_filter 0">
+<br><small>Awalan LIBGL_ = opsi gl4es; selebihnya = argumen mesin (cvar, misal +gl_lightmode 8). Pisahkan dengan spasi.</small></details>
 <p><input id="wad" type="file" accept=".wad"></p>
 <div id="stage"><canvas id="canvas" width="640" height="480" tabindex="0" oncontextmenu="event.preventDefault()"></canvas><canvas id="view" width="640" height="480" hidden></canvas></div>
 <pre id="log"></pre>
@@ -81,6 +88,18 @@
     }
   }
 
+  // OpenGL memakai stencil (untuk portal); canvas WebGL tidak memintanya sendiri.
+  const getContext = $('canvas').getContext.bind($('canvas'));
+  // alpha:false supaya lantai/atap berwarna alfa <1 tidak "tembus" ke latar halaman (tampak hitam/bolong)
+  $('canvas').getContext = (type, attributes) => {
+    if (!type.includes('webgl')) return getContext(type, attributes);
+    const gl = getContext(type, { ...attributes, depth: true, stencil: true, alpha: false, antialias: false });
+    try {
+      const a = gl.getContextAttributes(), x = gl.getExtension('WEBGL_debug_renderer_info');
+      log(`[GL] ${type} depth=${gl.getParameter(gl.DEPTH_BITS)} stencil=${gl.getParameter(gl.STENCIL_BITS)} alpha=${a.alpha} gpu=${x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : '?'}`);
+    } catch (e) {}
+    return gl;
+  };
 
   // Kamera 3D tiruan: mesin merender tanpa shear dengan FOV lebar (SRC_FOV); di sini gambar area 3D
   // diproyeksikan ulang dengan rotasi kamera sungguhan (homografi) pada FOV tampilan (OUT_FOV).
@@ -136,6 +155,7 @@
     requestAnimationFrame(frame);
   }
 
+
   let G = null;
   $('canvas').addEventListener('click', () => {
     // di menu/konsol kursor harus terlihat: kunci pointer hanya saat bermain
@@ -158,6 +178,13 @@
       const pk3 = new Uint8Array(await res.arrayBuffer());
       log('Memuat engine...');
       const game = G = await createZandronum({ canvas: $('canvas'), print: log, printErr: log });
+      // GPU tanpa highp di fragment shader (jarang): minta gl4es memakai mediump
+      try {
+        const t = document.createElement('canvas').getContext('webgl');
+        const f = t.getShaderPrecisionFormat(t.FRAGMENT_SHADER, t.HIGH_FLOAT);
+        game.zanNoHighp = !(f && f.precision > 0);
+        log(`[GL] highp fragment: ${game.zanNoHighp ? 'tidak ada' : 'ada'}`);
+      } catch (e) {}
       await mountSaves(game);
       // Engine butuh folder config; tanpa ini berhenti dengan "Failed to create ~/.config".
       for (const d of ['/home/web_user/.config/zandronum', '/.config/zandronum', '/~/.config/zandronum'])
@@ -168,14 +195,19 @@
       const target = $('server').value.trim();
       const extra = target ? await connect(game, target) : [];
       game.FS.chdir('/game');
-      const cam3d = $('cam3d').checked;
-      game.zan3d = cam3d; game.zanMaxPitch = MAX_PITCH;
-      $('server').disabled = $('res').disabled = $('cap').disabled = $('cam3d').disabled = true;
-      if (cam3d) startView(game);
+      const dbg = ($('dbg').value || '').split(/\s+/).filter(Boolean);
+      game.zanEnv = ['LIBGL_BEGINEND=0', 'LIBGL_NODEPTHTEX=1', 'LIBGL_NOTEXMAT=1', ...dbg.filter(t => /^LIBGL_\w+=/.test(t))].join(',');  // bawaan: terbukti mengurangi lantai bolong
+      const dbgArgs = dbg.filter(t => !/^LIBGL_\w+=/.test(t));
+      if (dbg.length) log('[opsi lanjutan] ' + dbg.join(' '));
+      $('server').disabled = $('cam').disabled = $('res').disabled = $('cap').disabled = $('dbg').disabled = true;
       $('canvas').focus();
-      game.callMain(['-iwad', 'doom2.wad', '-width', $('res').value.split('x')[0], '-height', $('res').value.split('x')[1], '-software',
+      const mode = $('cam').value, gl = mode === 'gl', cam3d = mode === 'fake';
+      game.zan3d = cam3d; game.zanMaxPitch = MAX_PITCH;
+      if (cam3d) startView(game);
+      game.callMain(['-iwad', 'doom2.wad', '-width', $('res').value.split('x')[0], '-height', $('res').value.split('x')[1],
+        ...(gl ? ['+gl_usevbo', '2', '+gl_texture_filter', '0', '+gl_lightmode', '8'] : ['-software']),
         ...(cam3d ? ['+fov', String(SRC_FOV), '+freelook', '1', '+crosshair', '0'] : []),
-        ...($('cap').checked ? ['+cl_capfps', '1'] : []), ...extra]);
+        ...($('cap').checked ? ['+cl_capfps', '1'] : []), ...dbgArgs, ...extra]);
     } catch (e) {
       log('GALAT: ' + (e.stack || e.message || e));
     }
