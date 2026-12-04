@@ -104,7 +104,7 @@
 
   // Kamera 3D tiruan: mesin merender tanpa shear dengan FOV lebar (SRC_FOV); di sini gambar area 3D
   // diproyeksikan ulang dengan rotasi kamera sungguhan (homografi) pada FOV tampilan (OUT_FOV).
-  const SRC_FOV = 120, OUT_FOV = 75, MAX_PITCH = 30;
+  const SRC_FOV = 130, OUT_FOV = 90, MAX_PITCH = 25;
   function startView(game) {
     const src = $('canvas'), out = $('view');
     const gl = out.getContext('webgl', { alpha: false, antialias: false, depth: false });
