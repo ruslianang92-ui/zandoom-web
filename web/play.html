@@ -195,7 +195,10 @@
       `precision highp float; uniform sampler2D tex; uniform vec2 res; uniform vec4 rect;
       void main(){ vec2 q = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y);
         vec4 c = texture2D(tex, q / res);
-        vec3 key = texture2D(tex, (rect.xy + vec2(1., rect.w * .5)) / res).rgb;
+        vec3 k1 = texture2D(tex, (rect.xy + vec2(1., rect.w * .5)) / res).rgb;
+        vec3 k2 = texture2D(tex, (rect.xy + vec2(rect.z - 2., rect.w * .5)) / res).rgb;
+        vec3 k3 = texture2D(tex, (rect.xy + vec2(rect.z * .5, 1.)) / res).rgb;
+        vec3 key = distance(k1, k2) < .03 ? k1 : (distance(k1, k3) < .03 ? k1 : (distance(k2, k3) < .03 ? k2 : k1));
         if (q.x >= rect.x && q.y >= rect.y && q.x < rect.x + rect.z && q.y < rect.y + rect.w && distance(c.rgb, key) < .03) discard;
         gl_FragColor = vec4(c.rgb, 1.); }`);
     const tint = mk(`attribute vec3 p; attribute vec2 t; attribute float l; void main(){ gl_Position = vec4(p.xy, 0., 1.); }`,
