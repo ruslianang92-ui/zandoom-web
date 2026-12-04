@@ -47,3 +47,13 @@ Belum: server publik, Chromebook asli, kecepatan dengan GPU asli, mod besar.
 Versi Pages hanya untuk main sendiri.
 Settings > Pages > Source: Deploy from a branch > branch `build-output`, folder `/ (root)`.
 Jangan pernah menambahkan file WAD ke repo.
+
+## Renderer GPU (kamera 3D asli tanpa OpenGL)
+
+Pilihan bawaan di halaman. Mesin tetap software (logika, BSP, daftar sprite, status bar, senjata), tapi
+tidak menggambar lantai/atap/langit: geometri level (dinding, poligon lantai dari BSP, tinggi sektor,
+tekstur, sprite) dikirim ke halaman dan digambar oleh WebGL sederhana (`startGpu` di `web/play.html`,
+ekspor di `web/zan.patch` pada `r_main.cpp`). Tidak memakai gl4es, sehingga bebas dari bug lantai bolong di GPU PowerVR.
+
+Belum ada: efek 3D floor, lereng pada dinding, partikel, voxel, kabut berwarna, sprite aditif/bayangan yang akurat,
+dan area dinding/tekstur bertopeng yang rumit. Dinding masih dihitung CPU oleh mesin (belum dimatikan).
