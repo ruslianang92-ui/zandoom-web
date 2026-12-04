@@ -268,10 +268,23 @@ index 059214fa..02b61812 100644
  
  	// If sendto returns -1, there was an error.
 diff --git a/src/r_main.cpp b/src/r_main.cpp
-index 0fdc8833..cbc3f146 100644
+index 0fdc8833..a9a76e0d 100644
 --- a/src/r_main.cpp
 +++ b/src/r_main.cpp
-@@ -581,6 +581,17 @@ void R_SetupColormap(player_t *player)
+@@ -63,6 +63,12 @@
+ #include "farchive.h"
+ // [BC] New #includes.
+ #include "sv_commands.h"
++#ifdef __EMSCRIPTEN__
++#include <vector>
++#include <string.h>
++#include "g_level.h"
++#include "r_things.h"
++#endif
+ 
+ 
+ // MACROS ------------------------------------------------------------------
+@@ -581,6 +587,210 @@ void R_SetupColormap(player_t *player)
  //
  //==========================================================================
  
@@ -286,19 +299,238 @@ index 0fdc8833..cbc3f146 100644
 +});
 +#endif
 +
++
++#ifdef __EMSCRIPTEN__
++// ---- Renderer GPU (WebGL di halaman): mesin hanya mengirim geometri level, sprite, dan kamera ----
++EM_JS(int, zan_gpu_on, (), { return Module.zanGpu ? 1 : 0; });
++EM_JS(void, zan_send_tex, (int key, int w, int h, double sx, double sy, const unsigned char *px), {
++	if (!Module.zanTex) Module.zanTex = {};
++	Module.zanTex[key] = { w: w, h: h, sx: sx, sy: sy, data: HEAPU8.slice(px, px + w * h * 4) };
++});
++EM_JS(void, zan_send_level, (int nsec, int nsub, const int *subH, const float *subV, int nsubV, int nseg, const int *segI, const float *segF), {
++	Module.zanLevel = { nsec: nsec, subH: HEAP32.slice(subH >> 2, (subH >> 2) + nsub * 2), subV: HEAPF32.slice(subV >> 2, (subV >> 2) + nsubV),
++		nseg: nseg, segI: HEAP32.slice(segI >> 2, (segI >> 2) + nseg * 4), segF: HEAPF32.slice(segF >> 2, (segF >> 2) + nseg * 5),
++		gen: (Module.zanLevel ? Module.zanLevel.gen + 1 : 1) };
++});
++EM_JS(void, zan_send_frame, (const float *cam, int sky, const float *secF, const int *secI, int nsec, const float *sideF, const int *sideI, int nside, const float *spr, int nspr), {
++	Module.zanFrame = { t: performance.now(), cam: HEAPF32.slice(cam >> 2, (cam >> 2) + 4), sky: sky,
++		secF: HEAPF32.slice(secF >> 2, (secF >> 2) + nsec * 9), secI: HEAP32.slice(secI >> 2, (secI >> 2) + nsec * 4),
++		sideF: HEAPF32.slice(sideF >> 2, (sideF >> 2) + nside * 6), sideI: HEAP32.slice(sideI >> 2, (sideI >> 2) + nside * 3),
++		spr: HEAPF32.slice(spr >> 2, (spr >> 2) + nspr * 12), nspr: nspr };
++});
++
++void R_DrawPlayerSprites ();
++
++static std::vector<char> zanTexSent;
++static std::vector<float> zanSecF, zanSideF, zanSpr, zanSubV, zanSegF;
++static std::vector<int> zanSecI, zanSideI, zanSubH, zanSegI;
++
++static int ZanTexKey (FTexture *tex)
++{
++	if (tex == NULL || tex->UseType == FTexture::TEX_Null) return -1;
++	int key = tex->id.GetIndex();
++	if (key < 0) return -1;
++	if ((size_t)key >= zanTexSent.size()) zanTexSent.resize (key + 256, 0);
++	if (!zanTexSent[key])
++	{
++		zanTexSent[key] = 1;
++		int w = tex->GetWidth(), h = tex->GetHeight();
++		if (w > 0 && h > 0 && w <= 2048 && h <= 2048)
++		{
++			std::vector<unsigned char> px ((size_t)w * h * 4, 0);
++			for (int x = 0; x < w; x++)
++			{
++				const FTexture::Span *spans = NULL;
++				const BYTE *col = tex->GetColumn (x, &spans);
++				if (col == NULL || spans == NULL) continue;
++				for (; spans->Length != 0; spans++)
++				{
++					for (int y = spans->TopOffset; y < spans->TopOffset + spans->Length && y < h; y++)
++					{
++						PalEntry c = GPalette.BaseColors[col[y]];
++						unsigned char *p = &px[((size_t)y * w + x) * 4];
++						p[0] = c.r; p[1] = c.g; p[2] = c.b; p[3] = 255;
++					}
++				}
++			}
++			zan_send_tex (key, w, h, tex->xScale / 65536.0, tex->yScale / 65536.0, &px[0]);
++		}
++	}
++	return key;
++}
++
++static int ZanTexKeyId (FTextureID id)
++{
++	if (id.isNull() || !id.Exists()) return -1;
++	return ZanTexKey (TexMan (id));
++}
++
++static void ZanSendLevel ()
++{
++	static sector_t *lastSectors = NULL;
++	static int lastNumSegs = 0, lastNumSectors = 0, lastTime = 0;
++	if (lastSectors == sectors && lastNumSegs == numsegs && lastNumSectors == numsectors && level.maptime >= lastTime)
++	{
++		lastTime = level.maptime;
++		return;
++	}
++	lastSectors = sectors; lastNumSegs = numsegs; lastNumSectors = numsectors; lastTime = level.maptime;
++
++	zanSubH.clear(); zanSubV.clear(); zanSegI.clear(); zanSegF.clear();
++	for (int i = 0; i < numsubsectors; i++)
++	{
++		subsector_t *ss = &subsectors[i];
++		zanSubH.push_back (ss->sector != NULL ? (int)(ss->sector - sectors) : 0);
++		zanSubH.push_back ((int)ss->numlines);
++		for (DWORD j = 0; j < ss->numlines; j++)
++		{
++			seg_t *sg = &ss->firstline[j];
++			zanSubV.push_back (sg->v1->x / 65536.f);
++			zanSubV.push_back (sg->v1->y / 65536.f);
++		}
++	}
++	int nseg = 0;
++	for (int i = 0; i < numsegs; i++)
++	{
++		seg_t *sg = &segs[i];
++		if (sg->linedef == NULL || sg->sidedef == NULL || sg->frontsector == NULL) continue;
++		line_t *line = sg->linedef;
++		vertex_t *basev = (line->sidedef[0] != sg->sidedef) ? line->v2 : line->v1;
++		double ox = (double)(sg->v1->x - basev->x) / 65536.0, oy = (double)(sg->v1->y - basev->y) / 65536.0;
++		zanSegI.push_back ((int)(sg->frontsector - sectors));
++		zanSegI.push_back (sg->backsector != NULL ? (int)(sg->backsector - sectors) : -1);
++		zanSegI.push_back ((int)(sg->sidedef - sides));
++		zanSegI.push_back ((int)line->flags);
++		zanSegF.push_back (sg->v1->x / 65536.f); zanSegF.push_back (sg->v1->y / 65536.f);
++		zanSegF.push_back (sg->v2->x / 65536.f); zanSegF.push_back (sg->v2->y / 65536.f);
++		zanSegF.push_back ((float)sqrt (ox * ox + oy * oy));
++		nseg++;
++	}
++	zan_send_level (numsectors, numsubsectors, &zanSubH[0], &zanSubV[0], (int)zanSubV.size(), nseg,
++		nseg ? &zanSegI[0] : NULL, nseg ? &zanSegF[0] : NULL);
++}
++
++static void ZanGpuFrame ()
++{
++	ZanSendLevel ();
++
++	zanSecF.resize ((size_t)numsectors * 9);
++	zanSecI.resize ((size_t)numsectors * 4);
++	for (int i = 0; i < numsectors; i++)
++	{
++		sector_t *s = &sectors[i];
++		float *f = &zanSecF[(size_t)i * 9];
++		int *n = &zanSecI[(size_t)i * 4];
++		f[0] = s->floorplane.a / 65536.f; f[1] = s->floorplane.b / 65536.f; f[2] = s->floorplane.d / 65536.f; f[3] = s->floorplane.ic / 65536.f;
++		f[4] = s->ceilingplane.a / 65536.f; f[5] = s->ceilingplane.b / 65536.f; f[6] = s->ceilingplane.d / 65536.f; f[7] = s->ceilingplane.ic / 65536.f;
++		f[8] = (float)s->lightlevel;
++		n[0] = ZanTexKeyId (s->GetTexture (sector_t::floor));
++		n[1] = ZanTexKeyId (s->GetTexture (sector_t::ceiling));
++		n[2] = (s->GetTexture (sector_t::ceiling) == skyflatnum) ? 1 : 0;
++		n[3] = (s->GetTexture (sector_t::floor) == skyflatnum) ? 1 : 0;
++	}
++	zanSideF.resize ((size_t)numsides * 6);
++	zanSideI.resize ((size_t)numsides * 3);
++	for (int i = 0; i < numsides; i++)
++	{
++		side_t *sd = &sides[i];
++		for (int p = 0; p < 3; p++)
++		{
++			zanSideI[(size_t)i * 3 + p] = ZanTexKeyId (sd->GetTexture (p));
++			zanSideF[(size_t)i * 6 + p * 2] = sd->GetTextureXOffset (p) / 65536.f;
++			zanSideF[(size_t)i * 6 + p * 2 + 1] = sd->GetTextureYOffset (p) / 65536.f;
++		}
++	}
++	// sprite dari daftar vissprite yang sudah dibuat BSP (frame, rotasi, balik, cahaya sudah benar)
++	zanSpr.clear();
++	int nspr = 0;
++	for (vissprite_t **pp = firstvissprite; pp < vissprite_p; ++pp)
++	{
++		vissprite_t *vis = *pp;
++		if (vis == NULL || vis->bIsVoxel || vis->pic == NULL) continue;
++		FTexture *pic = vis->pic;
++		int key = ZanTexKey (pic);
++		if (key < 0) continue;
++		float hh = (vis->gzt - vis->gzb) / 65536.f;
++		int sh = pic->GetScaledHeight();
++		if (hh <= 0 || sh <= 0) continue;
++		float sc = hh / sh;
++		float wdt = pic->GetScaledWidth() * sc, left = pic->GetScaledLeftOffset() * sc;
++		bool flip = vis->xiscale < 0;
++		if (flip) left = wdt - left;
++		float light = vis->sector != NULL ? (float)vis->sector->lightlevel : 160.f;
++		if (vis->renderflags & RF_FULLBRIGHT) light = 999.f;
++		zanSpr.push_back (vis->gx / 65536.f); zanSpr.push_back (vis->gy / 65536.f);
++		zanSpr.push_back (vis->gzb / 65536.f); zanSpr.push_back (vis->gzt / 65536.f);
++		zanSpr.push_back (-left); zanSpr.push_back (wdt);
++		zanSpr.push_back ((float)key); zanSpr.push_back (flip ? 1.f : 0.f);
++		zanSpr.push_back (light); zanSpr.push_back (vis->Style.alpha / 65536.f);
++		zanSpr.push_back (0.f); zanSpr.push_back (0.f);
++		nspr++;
++	}
++	float cam[4] = { viewx / 65536.f, viewy / 65536.f, viewz / 65536.f, (float)(viewangle / 4294967296.0 * 6.283185307179586) };
++	int sky = ZanTexKeyId (sky1texture);
++	zan_send_frame (cam, sky, &zanSecF[0], &zanSecI[0], numsectors, &zanSideF[0], &zanSideI[0], numsides, nspr ? &zanSpr[0] : (float *)&cam[0], nspr);
++
++	// area 3D dikosongkan dengan warna kunci (merah muda); halaman menampilkan adegan GPU di bawahnya
++	int key = 0, best = 100000;
++	for (int i = 0; i < 256; i++)
++	{
++		PalEntry c = GPalette.BaseColors[i];
++		int sc = (255 - c.r) + c.g + (255 - c.b);
++		if (sc < best) { best = sc; key = i; }
++	}
++	BYTE *buf = RenderTarget->GetBuffer();
++	int pitch = RenderTarget->GetPitch();
++	if (buf != NULL)
++	{
++		for (int y = 0; y < viewheight; y++)
++			memset (buf + (size_t)(viewwindowy + y) * pitch + viewwindowx, key, viewwidth);
++	}
++	vissprite_p = firstvissprite;
++	R_DrawPlayerSprites ();
++}
++#endif
++
  void R_SetupFreelook()
  {
  	{
-@@ -594,6 +605,9 @@ void R_SetupFreelook()
+@@ -594,6 +804,10 @@ void R_SetupFreelook()
  		{
  			dy = 0;
  		}
 +#ifdef __EMSCRIPTEN__
 +		zan_view (camera != NULL ? (double)viewpitch / (double)ANGLE_1 : 0.0, viewwindowx, viewwindowy, viewwidth, viewheight, (double)dy / 65536.0);
++		if (zan_gpu_on()) dy = 0;	// senjata tetap di tempat; kamera 3D diurus GPU
 +#endif
  
  		centeryfrac = (viewheight << (FRACBITS-1)) + dy;
  		centery = centeryfrac >> FRACBITS;
+@@ -782,6 +996,10 @@ void R_SetupBuffer ()
+ 
+ void R_RenderActorView (AActor *actor, bool dontmaplines)
+ {
++	bool zangpu = false;
++#ifdef __EMSCRIPTEN__
++	zangpu = !bRenderingToCanvas && zan_gpu_on() != 0;
++#endif
+ 	WallCycles.Reset();
+ 	PlaneCycles.Reset();
+ 	MaskedCycles.Reset();
+@@ -851,6 +1069,13 @@ void R_RenderActorView (AActor *actor, bool dontmaplines)
+ 
+ 	NetUpdate ();
+ 
++#ifdef __EMSCRIPTEN__
++	if (zangpu)
++	{
++		ZanGpuFrame ();
++	}
++	else
++#endif
+ 	if (viewactive)
+ 	{
+ 		PlaneCycles.Clock();
 diff --git a/src/r_swrenderer.cpp b/src/r_swrenderer.cpp
 index 9c67c77e..279e0a81 100644
 --- a/src/r_swrenderer.cpp

@@ -24,7 +24,8 @@
 <p><label>Resolusi: <select id="res"><option value="320x240">320x240 (paling ringan)</option><option value="480x360">480x360</option><option value="640x480" selected>640x480</option></select></label>
 <label><input id="cap" type="checkbox"> Batasi 35 fps (meringankan beban)</label></p>
 <p><label>Kamera / renderer: <select id="cam">
-<option value="gl" selected>Kamera 3D asli (OpenGL)</option>
+<option value="gpu" selected>Kamera 3D asli (renderer GPU baru, eksperimen)</option>
+<option value="gl">Kamera 3D asli (OpenGL)</option>
 <option value="fake">Kamera 3D tiruan (software, sudut terbatas)</option>
 <option value="shear">Software biasa (geser, tanpa 3D)</option></select></label>
 <small><a href="gltest.html">tes GPU</a></small></p>
@@ -157,6 +158,196 @@
   }
 
 
+
+  // ---- Renderer GPU: mesin mengirim geometri level; WebGL (tanpa gl4es) menggambar dengan kamera 3D asli ----
+  function startGpu(game) {
+    const src = $('canvas'), out = $('view');
+    const gl = out.getContext('webgl', { alpha: false, antialias: false, depth: true, stencil: false });
+    if (!gl) { log('WebGL tidak tersedia; renderer GPU dimatikan.'); game.zanGpu = false; return; }
+    const mk = (vs, fs) => {
+      const p = gl.createProgram();
+      for (const [t, c] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+        const o = gl.createShader(t); gl.shaderSource(o, c); gl.compileShader(o);
+        if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o));
+        gl.attachShader(p, o);
+      }
+      gl.bindAttribLocation(p, 0, 'p'); gl.bindAttribLocation(p, 1, 't'); gl.bindAttribLocation(p, 2, 'l');
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+      const u = {}; return { p, u: n => (u[n] ??= gl.getUniformLocation(p, n)) };
+    };
+    const scene = mk(`attribute vec3 p; attribute vec2 t; attribute float l; uniform mat4 m; uniform vec3 cam;
+      varying vec2 vt; varying float vl, vd;
+      void main(){ gl_Position = m * vec4(p, 1.); vt = t; vl = l; vd = distance(p, cam); }`,
+      `precision highp float; uniform sampler2D tex; uniform float alpha; varying vec2 vt; varying float vl, vd;
+      void main(){ vec4 c = texture2D(tex, fract(vt)); if (c.a < .5) discard;
+        float b = vl > 1.5 ? 1. : clamp(vl, 0., 1.);
+        float l = clamp(b - (1. - b) * clamp(vd / 1400., 0., 1.) * .85, .06, 1.);
+        gl_FragColor = vec4(c.rgb * l, alpha); }`);
+    const sky = mk(`attribute vec3 p; attribute vec2 t; attribute float l; varying vec2 n;
+      void main(){ n = p.xy; gl_Position = vec4(p.xy, 1., 1.); }`,
+      `precision highp float; uniform sampler2D tex; uniform vec3 fw, rt, up; uniform vec2 tn; uniform float has; varying vec2 n;
+      void main(){ vec3 d = normalize(fw + rt * n.x * tn.x + up * n.y * tn.y);
+        float yaw = atan(d.y, d.x), pit = asin(clamp(d.z, -1., 1.));
+        vec2 uv = vec2(fract(-yaw * 4. / 6.2831853), clamp(1. - (pit + .2) / 1.2, 0., 1.));
+        gl_FragColor = has > .5 ? vec4(texture2D(tex, uv).rgb, 1.) : vec4(.3, .4, .6, 1.); }`);
+    const comp = mk(`attribute vec3 p; attribute vec2 t; attribute float l; void main(){ gl_Position = vec4(p.xy, 0., 1.); }`,
+      `precision highp float; uniform sampler2D tex; uniform vec2 res; uniform vec4 rect;
+      void main(){ vec2 q = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y);
+        vec4 c = texture2D(tex, q / res);
+        vec3 key = texture2D(tex, (rect.xy + vec2(1., rect.w * .5)) / res).rgb;
+        if (q.x >= rect.x && q.y >= rect.y && q.x < rect.x + rect.z && q.y < rect.y + rect.w && distance(c.rgb, key) < .03) discard;
+        gl_FragColor = vec4(c.rgb, 1.); }`);
+    const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,0, 0,0, 0,  1,-1,0, 0,0, 0,  -1,1,0, 0,0, 0,  1,1,0, 0,0, 0]), gl.STATIC_DRAW);
+    const texs = new Map();
+    const getTex = key => {
+      let o = texs.get(key); if (o) return o;
+      const d = game.zanTex && game.zanTex[key]; if (!d) return null;
+      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, d.w, d.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d.data);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      o = { t, w: d.w / d.sx, h: d.h / d.sy }; texs.set(key, o); return o;
+    };
+    const srcTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, srcTex);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+
+    // ---- bangun geometri statis (dinding + lantai/atap), dibangun ulang bila tinggi/tekstur sektor berubah ----
+    let built = null, draws = [], lastGen = -1;
+    const same = (a, b) => { if (!a || !b || a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+    function build(L, F) {
+      const buckets = new Map();
+      const push = (key, ...v) => { let a = buckets.get(key); if (!a) buckets.set(key, a = []); a.push(...v); };
+      const zAt = (sec, x, y, ceil) => { const o = sec * 9 + (ceil ? 4 : 0), f = F.secF; return f[o + 3] * (-f[o + 2] - f[o] * x - f[o + 1] * y); };
+      const light = sec => F.secF[sec * 9 + 8] / 255;
+      const wall = (key, x1, y1, a1, b1, x2, y2, a2, b2, u1, u2, zref, yo, T, l) => {   // a = bawah, b = atas
+        const th = T.h, v = z => (zref + yo - z) / th;
+        const A = [x1, y1, b1, u1, v(b1), l], B = [x2, y2, b2, u2, v(b2), l], C = [x2, y2, a2, u2, v(a2), l], D = [x1, y1, a1, u1, v(a1), l];
+        push(key, ...A, ...B, ...C, ...A, ...C, ...D);
+      };
+      for (let i = 0; i < L.nseg; i++) {
+        const fr = L.segI[i * 4], bk = L.segI[i * 4 + 1], sd = L.segI[i * 4 + 2], fl = L.segI[i * 4 + 3];
+        const x1 = L.segF[i * 5], y1 = L.segF[i * 5 + 1], x2 = L.segF[i * 5 + 2], y2 = L.segF[i * 5 + 3], off = L.segF[i * 5 + 4];
+        const len = Math.hypot(x2 - x1, y2 - y1);
+        let l = light(fr); if (y1 === y2) l -= 16 / 255; else if (x1 === x2) l += 16 / 255;
+        const fz1 = zAt(fr, x1, y1, 0), fc1 = zAt(fr, x1, y1, 1), fz2 = zAt(fr, x2, y2, 0), fc2 = zAt(fr, x2, y2, 1);
+        const part = p => ({ k: F.sideI[sd * 3 + p], xo: F.sideF[sd * 6 + p * 2], yo: F.sideF[sd * 6 + p * 2 + 1] });
+        const U = (T, xo) => [(off + xo) / T.w, (off + xo + len) / T.w];
+        if (bk < 0) {
+          const m = part(1), T = m.k >= 0 && getTex(m.k); if (!T) continue;
+          const [u1, u2] = U(T, m.xo);
+          wall(m.k, x1, y1, fz1, fc1, x2, y2, fz2, fc2, u1, u2, (fl & 16) ? fz1 + T.h : fc1, m.yo, T, l);
+          continue;
+        }
+        const bz1 = zAt(bk, x1, y1, 0), bc1 = zAt(bk, x1, y1, 1), bz2 = zAt(bk, x2, y2, 0), bc2 = zAt(bk, x2, y2, 1);
+        const bothSky = F.secI[fr * 4 + 2] && F.secI[bk * 4 + 2];
+        if (!bothSky && (fc1 > bc1 + .01 || fc2 > bc2 + .01)) {
+          const t = part(0), T = t.k >= 0 && getTex(t.k);
+          if (T) { const [u1, u2] = U(T, t.xo);
+            wall(t.k, x1, y1, Math.min(bc1, fc1), fc1, x2, y2, Math.min(bc2, fc2), fc2, u1, u2, (fl & 8) ? fc1 : bc1 + T.h, t.yo, T, l); }
+        }
+        if (bz1 > fz1 + .01 || bz2 > fz2 + .01) {
+          const t = part(2), T = t.k >= 0 && getTex(t.k);
+          if (T) { const [u1, u2] = U(T, t.xo);
+            wall(t.k, x1, y1, fz1, Math.max(bz1, fz1), x2, y2, fz2, Math.max(bz2, fz2), u1, u2, (fl & 8) ? fc1 : bz1, t.yo, T, l); }
+        }
+        const m = part(1), T = m.k >= 0 && getTex(m.k);
+        if (T) {   // tekstur tengah tembus pandang (pintu teralis, jendela), tanpa pengulangan vertikal
+          const lo1 = Math.max(fz1, bz1), hi1 = Math.min(fc1, bc1), lo2 = Math.max(fz2, bz2), hi2 = Math.min(fc2, bc2);
+          const zr = (fl & 16) ? lo1 + T.h : hi1 - 0;
+          const clampLo = (z) => Math.max(z, zr + m.yo - T.h + .01), clampHi = (z) => Math.min(z, zr + m.yo - .01);
+          const a1 = clampLo(lo1), b1 = clampHi(hi1), a2 = clampLo(lo2), b2 = clampHi(hi2);
+          if (b1 > a1 || b2 > a2) { const [u1, u2] = U(T, m.xo); wall(m.k, x1, y1, a1, Math.max(b1, a1), x2, y2, a2, Math.max(b2, a2), u1, u2, zr, m.yo, T, l); }
+        }
+      }
+      let k = 0;
+      for (let i = 0; i < L.subH.length / 2; i++) {
+        const sec = L.subH[i * 2], n = L.subH[i * 2 + 1], l = light(sec);
+        const poly = (key, ceil) => {
+          const T = key >= 0 && getTex(key); if (!T) return;
+          const vs = []; for (let j = 0; j < n; j++) { const x = L.subV[(k + j) * 2], y = L.subV[(k + j) * 2 + 1]; vs.push([x, y, zAt(sec, x, y, ceil), x / T.w, -y / T.h, l]); }
+          for (let j = 1; j + 1 < n; j++) push(key, ...vs[0], ...vs[j], ...vs[j + 1]);
+        };
+        if (!F.secI[sec * 4 + 3]) poly(F.secI[sec * 4], 0);
+        if (!F.secI[sec * 4 + 2]) poly(F.secI[sec * 4 + 1], 1);
+        k += n;
+      }
+      for (const d of draws) gl.deleteBuffer(d.buf);
+      draws = [];
+      for (const [key, arr] of buckets) {
+        const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
+        draws.push({ key, buf, count: arr.length / 6 });
+      }
+    }
+    const attrs = () => { gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 12); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 24, 20); };
+    const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };
+    const sprBuf = gl.createBuffer();
+
+    const frame = () => {
+      requestAnimationFrame(frame);
+      if (src.width < 2) return;
+      if (out.width !== src.width || out.height !== src.height) { out.width = src.width; out.height = src.height; }
+      const W = out.width, H = out.height, F = game.zanFrame, L = game.zanLevel, v = game.zanView;
+      gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, W, H);
+      gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const fresh = F && L && v && performance.now() - F.t < 400 && v.w > 0;
+      if (fresh) {
+        try {
+          if (L.gen !== lastGen || !built || !same(built.secF, F.secF) || !same(built.secI, F.secI) || !same(built.sideF, F.sideF) || !same(built.sideI, F.sideI)) {
+            build(L, F); built = { secF: F.secF, secI: F.secI, sideF: F.sideF, sideI: F.sideI }; lastGen = L.gen;
+          }
+          gl.enable(gl.SCISSOR_TEST); gl.scissor(v.x, H - v.y - v.h, v.w, v.h); gl.viewport(v.x, H - v.y - v.h, v.w, v.h);
+          const th = ((F.cam[3]) ), ph = -v.p * Math.PI / 180;   // pitch: positif = turun
+          const cT = Math.cos(th), sT = Math.sin(th), cP = Math.cos(ph), sP = Math.sin(ph);
+          const f = [cT * cP, sT * cP, sP], r = [sT, -cT, 0], u = [-cT * sP, -sT * sP, cP], c = F.cam;
+          const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+          const V = new Float32Array([r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, c), -dot(u, c), dot(f, c), 1]);
+          const tH = 1, tV = tH * v.h / v.w, n = 3, fa = 30000;
+          const P = new Float32Array([1 / tH, 0, 0, 0, 0, 1 / tV, 0, 0, 0, 0, -(fa + n) / (fa - n), -1, 0, 0, -2 * fa * n / (fa - n), 0]);
+          const M = mul(P, V);
+          gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+          gl.useProgram(sky.p); gl.bindBuffer(gl.ARRAY_BUFFER, quad); attrs();
+          const sk = F.sky >= 0 && getTex(F.sky);
+          gl.activeTexture(gl.TEXTURE0); if (sk) gl.bindTexture(gl.TEXTURE_2D, sk.t);
+          gl.uniform1i(sky.u('tex'), 0); gl.uniform3fv(sky.u('fw'), f); gl.uniform3fv(sky.u('rt'), r); gl.uniform3fv(sky.u('up'), u);
+          gl.uniform2f(sky.u('tn'), tH, tV); gl.uniform1f(sky.u('has'), sk ? 1 : 0);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
+          gl.useProgram(scene.p); gl.uniformMatrix4fv(scene.u('m'), false, M); gl.uniform3f(scene.u('cam'), c[0], c[1], c[2]);
+          gl.uniform1i(scene.u('tex'), 0); gl.uniform1f(scene.u('alpha'), 1);
+          for (const d of draws) { const T = getTex(d.key); if (!T) continue; gl.bindTexture(gl.TEXTURE_2D, T.t); gl.bindBuffer(gl.ARRAY_BUFFER, d.buf); attrs(); gl.drawArrays(gl.TRIANGLES, 0, d.count); }
+          // sprite (billboard tegak menghadap kamera)
+          const sp = [], ns = F.nspr;
+          for (let i = 0; i < ns; i++) { const o = i * 12, s = F.spr.subarray(o, o + 12); sp.push({ s, d: Math.hypot(s[0] - c[0], s[1] - c[1]) }); }
+          sp.sort((a, b) => b.d - a.d);
+          gl.bindBuffer(gl.ARRAY_BUFFER, sprBuf);
+          for (const pass of [0, 1]) for (const { s } of sp) {
+            let al = s[9]; if (!(al > .02)) al = 1;
+            if ((al < .99) !== (pass === 1)) continue;
+            const T = getTex(s[6]); if (!T) continue;
+            const x0 = s[0] + r[0] * s[4], y0 = s[1] + r[1] * s[4], x1 = s[0] + r[0] * (s[4] + s[5]), y1 = s[1] + r[1] * (s[4] + s[5]);
+            const ua = s[7] ? 1 : 0, ub = 1 - ua, l = s[8] > 500 ? 2 : s[8] / 255, zb = s[2], zt = s[3];
+            const A = [x0, y0, zt, ua, 0, l], B = [x1, y1, zt, ub, 0, l], C = [x1, y1, zb, ub, .999, l], D = [x0, y0, zb, ua, .999, l];
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([...A, ...B, ...C, ...A, ...C, ...D]), gl.STREAM_DRAW); attrs();
+            gl.bindTexture(gl.TEXTURE_2D, T.t); gl.uniform1f(scene.u('alpha'), al);
+            if (pass === 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
+            gl.drawArrays(gl.TRIANGLES, 0, 6);
+            if (pass === 1) { gl.disable(gl.BLEND); gl.depthMask(true); }
+          }
+        } catch (e) { if (!game.zanGpuErr) { game.zanGpuErr = 1; log('GALAT renderer GPU: ' + (e.stack || e)); } }
+      }
+      gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.viewport(0, 0, W, H);
+      gl.useProgram(comp.p); gl.bindBuffer(gl.ARRAY_BUFFER, quad); attrs();
+      gl.bindTexture(gl.TEXTURE_2D, srcTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      gl.uniform1i(comp.u('tex'), 0); gl.uniform2f(comp.u('res'), W, H);
+      const rc = fresh ? [v.x, v.y, v.w, v.h] : [0, 0, 1, 1]; gl.uniform4f(comp.u('rect'), ...rc);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    };
+    out.hidden = false; requestAnimationFrame(frame);
+  }
+
   let G = null;
   $('canvas').addEventListener('click', () => {
     // di menu/konsol kursor harus terlihat: kunci pointer hanya saat bermain
@@ -202,12 +393,14 @@
       if (dbg.length) log('[opsi lanjutan] ' + dbg.join(' '));
       $('server').disabled = $('cam').disabled = $('res').disabled = $('cap').disabled = $('dbg').disabled = true;
       $('canvas').focus();
-      const mode = $('cam').value, gl = mode === 'gl', cam3d = mode === 'fake';
-      game.zan3d = cam3d; game.zanMaxPitch = MAX_PITCH;
+      const mode = $('cam').value, gl = mode === 'gl', cam3d = mode === 'fake', gpu = mode === 'gpu';
+      game.zan3d = cam3d; game.zanMaxPitch = gpu ? 80 : MAX_PITCH; game.zanGpu = gpu;
       if (cam3d) startView(game);
+      if (gpu) startGpu(game);
       game.callMain(['-iwad', 'doom2.wad', '-width', $('res').value.split('x')[0], '-height', $('res').value.split('x')[1],
-        ...(gl ? ['+gl_usevbo', '2', '+gl_texture_filter', '0', '+gl_lightmode', '8'] : ['-software']),
+        ...(gl ? ['+gl_usevbo', '2', '+gl_texture_filter', '0', '+gl_lightmode', '8'] : gpu ? [] : ['-software']),
         ...(cam3d ? ['+fov', String(SRC_FOV), '+freelook', '1', '+crosshair', '0'] : []),
+        ...(gpu ? ['-software', '+freelook', '1', '+fov', '90'] : []),
         ...($('cap').checked ? ['+cl_capfps', '1'] : []), ...dbgArgs, ...extra]);
     } catch (e) {
       log('GALAT: ' + (e.stack || e.message || e));
