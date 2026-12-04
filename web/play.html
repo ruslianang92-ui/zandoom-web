@@ -186,10 +186,11 @@
         gl_FragColor = vec4(c.rgb * l, alpha); }`);
     const sky = mk(`attribute vec3 p; attribute vec2 t; attribute float l; varying vec2 n;
       void main(){ n = p.xy; gl_Position = vec4(p.xy, 1., 1.); }`,
-      `precision highp float; uniform sampler2D tex; uniform vec3 fw, rt, up; uniform vec2 tn; uniform float has; varying vec2 n;
+      `precision highp float; uniform sampler2D tex; uniform vec3 fw, rt, up; uniform vec2 tn; uniform vec2 ts; uniform float has; varying vec2 n;
       void main(){ vec3 d = normalize(fw + rt * n.x * tn.x + up * n.y * tn.y);
         float yaw = atan(d.y, d.x), pit = asin(clamp(d.z, -1., 1.));
-        vec2 uv = vec2(fract(-yaw * 4. / 6.2831853), clamp(1. - (pit + .35) / 1.92, .004, .996));
+        float rows = .78 * ts.y - pit * 162.97;   // skala asli Doom: 256 piksel tekstur = 90 derajat, ufuk di baris ~78%
+        vec2 uv = vec2(fract(-yaw * (256. / ts.x) * 4. / 6.2831853), clamp(rows, 3., ts.y - 3.) / ts.y);
         gl_FragColor = has > .5 ? vec4(texture2D(tex, uv).rgb, 1.) : vec4(.3, .4, .6, 1.); }`);
     const comp = mk(`attribute vec3 p; attribute vec2 t; attribute float l; void main(){ gl_Position = vec4(p.xy, 0., 1.); }`,
       `precision highp float; uniform sampler2D tex; uniform vec2 res; uniform vec4 rect;
@@ -225,8 +226,9 @@
       const push = (key, ...v) => { let a = buckets.get(key); if (!a) buckets.set(key, a = []); a.push(...v); };
       const zAt = (sec, x, y, ceil) => { const o = sec * 9 + (ceil ? 4 : 0), f = F.secF; return f[o + 3] * (-f[o + 2] - f[o] * x - f[o + 1] * y); };
       const light = sec => F.secF[sec * 9 + 8] / 255;
-      const wall = (key, x1, y1, a1, b1, x2, y2, a2, b2, u1, u2, zref, yo, T, l) => {   // a = bawah, b = atas
+      const wall = (key, x1, y1, a1, b1, x2, y2, a2, b2, u1, u2, zref, yo, T, l, eA = 0, eB = 0) => {   // a = bawah, b = atas; eA/eB: perpanjangan aman menutup retakan
         const th = T.h, v = z => (zref + yo - z) / th;
+        a1 -= eA; a2 -= eA; b1 += eB; b2 += eB;
         const A = [x1, y1, b1, u1, v(b1), l], B = [x2, y2, b2, u2, v(b2), l], C = [x2, y2, a2, u2, v(a2), l], D = [x1, y1, a1, u1, v(a1), l];
         push(key, ...A, ...B, ...C, ...A, ...C, ...D);
       };
@@ -241,7 +243,7 @@
         if (bk < 0) {
           const m = part(1), T = m.k >= 0 && getTex(m.k); if (!T) continue;
           const [u1, u2] = U(T, m.xo);
-          wall(m.k, x1, y1, fz1, fc1, x2, y2, fz2, fc2, u1, u2, (fl & 16) ? fz1 + T.h : fc1, m.yo, T, l);
+          wall(m.k, x1, y1, fz1, fc1, x2, y2, fz2, fc2, u1, u2, (fl & 16) ? fz1 + T.h : fc1, m.yo, T, l, .5, .5);
           continue;
         }
         const bz1 = zAt(bk, x1, y1, 0), bc1 = zAt(bk, x1, y1, 1), bz2 = zAt(bk, x2, y2, 0), bc2 = zAt(bk, x2, y2, 1);
@@ -249,12 +251,12 @@
         if (!bothSky && (fc1 > bc1 + .01 || fc2 > bc2 + .01)) {
           const t = part(0), T = t.k >= 0 && getTex(t.k);
           if (T) { const [u1, u2] = U(T, t.xo);
-            wall(t.k, x1, y1, Math.min(bc1, fc1), fc1, x2, y2, Math.min(bc2, fc2), fc2, u1, u2, (fl & 8) ? fc1 : bc1 + T.h, t.yo, T, l); }
+            wall(t.k, x1, y1, Math.min(bc1, fc1), fc1, x2, y2, Math.min(bc2, fc2), fc2, u1, u2, (fl & 8) ? fc1 : bc1 + T.h, t.yo, T, l, 0, .5); }
         }
         if (bz1 > fz1 + .01 || bz2 > fz2 + .01) {
           const t = part(2), T = t.k >= 0 && getTex(t.k);
           if (T) { const [u1, u2] = U(T, t.xo);
-            wall(t.k, x1, y1, fz1, Math.max(bz1, fz1), x2, y2, fz2, Math.max(bz2, fz2), u1, u2, (fl & 8) ? fc1 : bz1, t.yo, T, l); }
+            wall(t.k, x1, y1, fz1, Math.max(bz1, fz1), x2, y2, fz2, Math.max(bz2, fz2), u1, u2, (fl & 8) ? fc1 : bz1, t.yo, T, l, .5, 0); }
         }
         const m = part(1), T = m.k >= 0 && getTex(m.k);
         if (T) {   // tekstur tengah tembus pandang (pintu teralis, jendela), tanpa pengulangan vertikal
@@ -265,12 +267,28 @@
           if (b1 > a1 || b2 > a2) { const [u1, u2] = U(T, m.xo); wall(m.k, x1, y1, a1, Math.max(b1, a1), x2, y2, a2, Math.max(b2, a2), u1, u2, zr, m.yo, T, l); }
         }
       }
+      const grow = (k, n) => {   // geser tiap sisi poligon cembung keluar ~0,4 satuan agar tidak ada celah antarpoligon
+        const o = []; let A = 0;
+        for (let j = 0; j < n; j++) { const a = (k + j) * 2, b = (k + (j + 1) % n) * 2; A += L.subV[a] * L.subV[b + 1] - L.subV[b] * L.subV[a + 1]; }
+        const sg = A >= 0 ? 1 : -1, e = .4;
+        for (let j = 0; j < n; j++) {
+          const p = (k + (j + n - 1) % n) * 2, c = (k + j) * 2, q = (k + (j + 1) % n) * 2;
+          const x = L.subV[c], y = L.subV[c + 1];
+          let d1x = x - L.subV[p], d1y = y - L.subV[p + 1], d2x = L.subV[q] - x, d2y = L.subV[q + 1] - y;
+          const l1 = Math.hypot(d1x, d1y) || 1, l2 = Math.hypot(d2x, d2y) || 1;
+          const n1x = sg * d1y / l1, n1y = -sg * d1x / l1, n2x = sg * d2y / l2, n2y = -sg * d2x / l2;
+          let mx = n1x + n2x, my = n1y + n2y; const dn = 1 + n1x * n2x + n1y * n2y;
+          let f = e / Math.max(dn, .35); const ml = Math.hypot(mx, my) * f; if (ml > 3 * e) f *= 3 * e / ml;
+          o.push(x + mx * f, y + my * f);
+        }
+        return o;
+      };
       let k = 0;
       for (let i = 0; i < L.subH.length / 2; i++) {
         const sec = L.subH[i * 2], n = L.subH[i * 2 + 1], l = light(sec);
         const poly = (key, ceil) => {
           const T = key >= 0 && getTex(key); if (!T) return;
-          const vs = []; for (let j = 0; j < n; j++) { const x = L.subV[(k + j) * 2], y = L.subV[(k + j) * 2 + 1]; vs.push([x, y, zAt(sec, x, y, ceil), x / T.w, -y / T.h, l]); }
+          const vs = [], P = grow(k, n); for (let j = 0; j < n; j++) { const x = P[j * 2], y = P[j * 2 + 1]; vs.push([x, y, zAt(sec, x, y, ceil), x / T.w, -y / T.h, l]); }
           for (let j = 1; j + 1 < n; j++) push(key, ...vs[0], ...vs[j], ...vs[j + 1]);
         };
         if (!F.secI[sec * 4 + 3]) poly(F.secI[sec * 4], 0);
@@ -289,6 +307,26 @@
       gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 12); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 24, 20); };
     const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };
     const sprBuf = gl.createBuffer();
+    // ---- melt layar: potret frame terakhir lalu meluncur turun per kolom, mengungkap adegan baru ----
+    const melt = mk(`attribute vec3 p; attribute vec2 t; attribute float l; void main(){ gl_Position = vec4(p.xy, 0., 1.); }`,
+      `precision highp float; uniform sampler2D snap, cols; uniform vec2 res; uniform float tk;
+      void main(){ float cx = floor(gl_FragCoord.x / res.x * 320.) + .5;
+        float u = tk - texture2D(cols, vec2(cx / 320., .5)).r * 255. / 16.;
+        float y = u <= 0. ? 0. : (u <= 4. ? exp2(u) - 1. : 15. + 8. * (u - 4.));
+        float sh = y * res.y / 200.;
+        if (res.y - gl_FragCoord.y < sh) discard;
+        gl_FragColor = vec4(texture2D(snap, vec2(gl_FragCoord.x / res.x, (gl_FragCoord.y + sh) / res.y)).rgb, 1.); }`);
+    const snapTex = gl.createTexture(), colTex = gl.createTexture();
+    for (const t of [snapTex, colTex]) { gl.bindTexture(gl.TEXTURE_2D, t);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); }
+    let haveSnap = false, meltT0 = 0, snapW = 0, snapH = 0;
+    const startMelt = () => {
+      const c = new Uint8Array(320); let y = -Math.floor(Math.random() * 16); c[0] = -y * 16;
+      for (let i = 1; i < 320; i++) { y += Math.floor(Math.random() * 3) - 1; y = Math.max(-15, Math.min(0, y)); c[i] = -y * 16; }
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.bindTexture(gl.TEXTURE_2D, colTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 320, 1, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, c);
+      meltT0 = performance.now();
+    };
 
     const frame = () => {
       requestAnimationFrame(frame);
@@ -297,7 +335,8 @@
       const W = out.width, H = out.height, F = game.zanFrame, L = game.zanLevel, v = game.zanView;
       gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, W, H);
       gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      const fresh = F && L && v && performance.now() - F.t < 400 && v.w > 0;
+      const fresh = F && L && v && v.w > 0;   // tetap gambar adegan terakhir saat mesin sedang lambat/memuat: warna kunci tidak pernah bocor ke layar
+      if (fresh && L.gen !== lastGen && haveSnap && !meltT0) startMelt();
       if (fresh) {
         try {
           if (L.gen !== lastGen || !built || !same(built.secF, F.secF) || !same(built.secI, F.secI) || !same(built.sideF, F.sideF) || !same(built.sideI, F.sideI)) {
@@ -317,7 +356,7 @@
           const sk = F.sky >= 0 && getTex(F.sky);
           gl.activeTexture(gl.TEXTURE0); if (sk) gl.bindTexture(gl.TEXTURE_2D, sk.t);
           gl.uniform1i(sky.u('tex'), 0); gl.uniform3fv(sky.u('fw'), f); gl.uniform3fv(sky.u('rt'), r); gl.uniform3fv(sky.u('up'), u);
-          gl.uniform2f(sky.u('tn'), tH, tV); gl.uniform1f(sky.u('has'), sk ? 1 : 0);
+          gl.uniform2f(sky.u('tn'), tH, tV); gl.uniform1f(sky.u('has'), sk ? 1 : 0); if (sk) gl.uniform2f(sky.u('ts'), sk.w * 1, sk.h * 1);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
           gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
           gl.useProgram(scene.p); gl.uniformMatrix4fv(scene.u('m'), false, M); gl.uniform3f(scene.u('cam'), c[0], c[1], c[2]);
@@ -356,6 +395,18 @@
       gl.uniform1i(comp.u('tex'), 0); gl.uniform2f(comp.u('res'), W, H);
       const rc = fresh ? [v.x, v.y, v.w, v.h] : [0, 0, 1, 1]; gl.uniform4f(comp.u('rect'), ...rc);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      const tk = meltT0 ? (performance.now() - meltT0) / 1000 * 35 : 0;
+      if (meltT0 && tk < 60 && snapW === W && snapH === H) {
+        gl.useProgram(melt.p); attrs();
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, colTex); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, snapTex);
+        gl.uniform1i(melt.u('snap'), 0); gl.uniform1i(melt.u('cols'), 1); gl.uniform2f(melt.u('res'), W, H); gl.uniform1f(melt.u('tk'), tk);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      } else {
+        if (meltT0) meltT0 = 0;
+        gl.bindTexture(gl.TEXTURE_2D, snapTex);
+        if (snapW === W && snapH === H) gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, W, H); else { gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGB, 0, 0, W, H, 0); snapW = W; snapH = H; }
+        haveSnap = true;
+      }
     };
     out.hidden = false; requestAnimationFrame(frame);
   }
