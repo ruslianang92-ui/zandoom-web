@@ -268,7 +268,7 @@ index 059214fa..02b61812 100644
  
  	// If sendto returns -1, there was an error.
 diff --git a/src/r_main.cpp b/src/r_main.cpp
-index 0fdc8833..ccc3c4bf 100644
+index 0fdc8833..38bf0be4 100644
 --- a/src/r_main.cpp
 +++ b/src/r_main.cpp
 @@ -63,6 +63,12 @@
@@ -284,7 +284,7 @@ index 0fdc8833..ccc3c4bf 100644
  
  
  // MACROS ------------------------------------------------------------------
-@@ -581,6 +587,220 @@ void R_SetupColormap(player_t *player)
+@@ -581,6 +587,283 @@ void R_SetupColormap(player_t *player)
  //
  //==========================================================================
  
@@ -375,6 +375,60 @@ index 0fdc8833..ccc3c4bf 100644
 +	return ZanTexKey (TexMan (id));
 +}
 +
++
++// Poligon lantai/atap tiap subsector: kotak besar dipotong oleh garis partisi BSP leluhur dan sisi depan seg-nya.
++struct ZanPt { double x, y; };
++typedef std::vector<ZanPt> ZanPoly;
++static std::vector<ZanPoly> zanSubPolys;
++
++static void ZanClip (ZanPoly &poly, double ox, double oy, double dx, double dy, double sign)
++{
++	// pertahankan titik dengan sign * cross(d, p - o) <= 0
++	ZanPoly out;
++	size_t n = poly.size();
++	for (size_t i = 0; i < n; i++)
++	{
++		const ZanPt &a = poly[i], &b = poly[(i + 1) % n];
++		double fa = sign * (dx * (a.y - oy) - dy * (a.x - ox));
++		double fb = sign * (dx * (b.y - oy) - dy * (b.x - ox));
++		if (fa <= 0) out.push_back (a);
++		if ((fa < 0 && fb > 0) || (fa > 0 && fb < 0))
++		{
++			double t = fa / (fa - fb);
++			ZanPt c = { a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t };
++			out.push_back (c);
++		}
++	}
++	poly.swap (out);
++}
++
++static void ZanBsp (void *bsp, const ZanPoly &poly, int depth)
++{
++	if (poly.size() < 3 || depth > 512) return;
++	if ((size_t)bsp & 1)
++	{
++		subsector_t *ss = (subsector_t *)((BYTE *)bsp - 1);
++		ZanPoly p = poly;
++		for (DWORD j = 0; j < ss->numlines && p.size() >= 3; j++)
++		{
++			seg_t *sg = &ss->firstline[j];
++			if (sg->linedef == NULL) continue;	// miniseg: sudah tercakup oleh partisi
++			double x1 = sg->v1->x / 65536.0, y1 = sg->v1->y / 65536.0, x2 = sg->v2->x / 65536.0, y2 = sg->v2->y / 65536.0;
++			ZanClip (p, x1, y1, x2 - x1, y2 - y1, 1.0);
++		}
++		int idx = (int)(ss - subsectors);
++		if (idx >= 0 && idx < (int)zanSubPolys.size()) zanSubPolys[idx] = p;
++		return;
++	}
++	node_t *nd = (node_t *)bsp;
++	double ox = nd->x / 65536.0, oy = nd->y / 65536.0, dx = nd->dx / 65536.0, dy = nd->dy / 65536.0;
++	ZanPoly a = poly, b = poly;
++	ZanClip (a, ox, oy, dx, dy, 1.0);	// anak 0: sisi kanan
++	ZanClip (b, ox, oy, dx, dy, -1.0);	// anak 1: sisi kiri
++	ZanBsp (nd->children[0], a, depth + 1);
++	ZanBsp (nd->children[1], b, depth + 1);
++}
++
 +static void ZanSendLevel ()
 +{
 +	static sector_t *lastSectors = NULL;
@@ -387,18 +441,27 @@ index 0fdc8833..ccc3c4bf 100644
 +	lastSectors = sectors; lastNumSegs = numsegs; lastNumSectors = numsectors; lastTime = level.maptime;
 +
 +	zanSubH.clear(); zanSubV.clear(); zanSegI.clear(); zanSegF.clear();
++	zanSubPolys.assign (numsubsectors, ZanPoly());
++	{
++		ZanPoly box;
++		ZanPt c[4] = { { -60000, -60000 }, { 60000, -60000 }, { 60000, 60000 }, { -60000, 60000 } };
++		for (int k = 0; k < 4; k++) box.push_back (c[k]);
++		if (numnodes > 0) ZanBsp (nodes + numnodes - 1, box, 0);
++		else if (numsubsectors > 0) ZanBsp ((void *)((BYTE *)subsectors + 1), box, 0);
++	}
 +	for (int i = 0; i < numsubsectors; i++)
 +	{
 +		subsector_t *ss = &subsectors[i];
++		const ZanPoly &p = zanSubPolys[i];
 +		zanSubH.push_back (ss->sector != NULL ? (int)(ss->sector - sectors) : 0);
-+		zanSubH.push_back ((int)ss->numlines);
-+		for (DWORD j = 0; j < ss->numlines; j++)
++		zanSubH.push_back ((int)p.size());
++		for (size_t j = 0; j < p.size(); j++)
 +		{
-+			seg_t *sg = &ss->firstline[j];
-+			zanSubV.push_back (sg->v1->x / 65536.f);
-+			zanSubV.push_back (sg->v1->y / 65536.f);
++			zanSubV.push_back ((float)p[j].x);
++			zanSubV.push_back ((float)p[j].y);
 +		}
 +	}
++	if (zanSubV.empty()) { zanSubV.push_back (0); }
 +	int nseg = 0;
 +	for (int i = 0; i < numsegs; i++)
 +	{
@@ -505,7 +568,7 @@ index 0fdc8833..ccc3c4bf 100644
  void R_SetupFreelook()
  {
  	{
-@@ -594,6 +814,10 @@ void R_SetupFreelook()
+@@ -594,6 +877,10 @@ void R_SetupFreelook()
  		{
  			dy = 0;
  		}
@@ -516,7 +579,7 @@ index 0fdc8833..ccc3c4bf 100644
  
  		centeryfrac = (viewheight << (FRACBITS-1)) + dy;
  		centery = centeryfrac >> FRACBITS;
-@@ -782,6 +1006,10 @@ void R_SetupBuffer ()
+@@ -782,6 +1069,10 @@ void R_SetupBuffer ()
  
  void R_RenderActorView (AActor *actor, bool dontmaplines)
  {
@@ -527,7 +590,7 @@ index 0fdc8833..ccc3c4bf 100644
  	WallCycles.Reset();
  	PlaneCycles.Reset();
  	MaskedCycles.Reset();
-@@ -851,6 +1079,13 @@ void R_RenderActorView (AActor *actor, bool dontmaplines)
+@@ -851,6 +1142,13 @@ void R_RenderActorView (AActor *actor, bool dontmaplines)
  
  	NetUpdate ();
  
