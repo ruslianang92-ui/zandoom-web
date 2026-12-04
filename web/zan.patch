@@ -268,7 +268,7 @@ index 059214fa..02b61812 100644
  
  	// If sendto returns -1, there was an error.
 diff --git a/src/r_main.cpp b/src/r_main.cpp
-index 0fdc8833..38bf0be4 100644
+index 0fdc8833..a4090fa6 100644
 --- a/src/r_main.cpp
 +++ b/src/r_main.cpp
 @@ -63,6 +63,12 @@
@@ -284,7 +284,7 @@ index 0fdc8833..38bf0be4 100644
  
  
  // MACROS ------------------------------------------------------------------
-@@ -581,6 +587,283 @@ void R_SetupColormap(player_t *player)
+@@ -581,6 +587,298 @@ void R_SetupColormap(player_t *player)
  //
  //==========================================================================
  
@@ -313,7 +313,7 @@ index 0fdc8833..38bf0be4 100644
 +		gen: (Module.zanLevel ? Module.zanLevel.gen + 1 : 1) };
 +});
 +EM_JS(void, zan_send_frame, (const float *cam, int sky, const float *secF, const int *secI, int nsec, const float *sideF, const int *sideI, int nside, const float *spr, int nspr), {
-+	Module.zanFrame = { t: performance.now(), cam: HEAPF32.slice(cam >> 2, (cam >> 2) + 4), sky: sky,
++	Module.zanFrame = { t: performance.now(), cam: HEAPF32.slice(cam >> 2, (cam >> 2) + 8), sky: sky,
 +		secF: HEAPF32.slice(secF >> 2, (secF >> 2) + nsec * 9), secI: HEAP32.slice(secI >> 2, (secI >> 2) + nsec * 4),
 +		sideF: HEAPF32.slice(sideF >> 2, (sideF >> 2) + nside * 6), sideI: HEAP32.slice(sideI >> 2, (sideI >> 2) + nside * 3),
 +		spr: HEAPF32.slice(spr >> 2, (spr >> 2) + nspr * 12), nspr: nspr };
@@ -483,6 +483,20 @@ index 0fdc8833..38bf0be4 100644
 +		nseg ? &zanSegI[0] : NULL, nseg ? &zanSegF[0] : NULL);
 +}
 +
++extern int BlendR, BlendG, BlendB, BlendA;
++
++// Tanpa menggambar dinding/lantai: kumpulkan sprite semua sektor saja (depth test di GPU yang menyembunyikan yang terhalang)
++static void ZanCollectSprites ()
++{
++	validcount++;
++	for (int i = 0; i < numsectors; i++)
++	{
++		sector_t *sec = &sectors[i];
++		frontsector = sec;
++		R_AddSprites (sec, sec->lightlevel, FAKED_Center);
++	}
++}
++
 +static void ZanGpuFrame ()
 +{
 +	ZanSendLevel ();
@@ -541,7 +555,8 @@ index 0fdc8833..38bf0be4 100644
 +		zanSpr.push_back (0.f); zanSpr.push_back (0.f);
 +		nspr++;
 +	}
-+	float cam[4] = { viewx / 65536.f, viewy / 65536.f, viewz / 65536.f, (float)(viewangle / 4294967296.0 * 6.283185307179586) };
++	float cam[8] = { viewx / 65536.f, viewy / 65536.f, viewz / 65536.f, (float)(viewangle / 4294967296.0 * 6.283185307179586),
++		BlendR / 255.f, BlendG / 255.f, BlendB / 255.f, BlendA / 255.f };
 +	int sky = ZanTexKeyId (sky1texture);
 +	zan_send_frame (cam, sky, &zanSecF[0], &zanSecI[0], numsectors, &zanSideF[0], &zanSideI[0], numsides, nspr ? &zanSpr[0] : (float *)&cam[0], nspr);
 +
@@ -568,7 +583,7 @@ index 0fdc8833..38bf0be4 100644
  void R_SetupFreelook()
  {
  	{
-@@ -594,6 +877,10 @@ void R_SetupFreelook()
+@@ -594,6 +892,10 @@ void R_SetupFreelook()
  		{
  			dy = 0;
  		}
@@ -579,7 +594,7 @@ index 0fdc8833..38bf0be4 100644
  
  		centeryfrac = (viewheight << (FRACBITS-1)) + dy;
  		centery = centeryfrac >> FRACBITS;
-@@ -782,6 +1069,10 @@ void R_SetupBuffer ()
+@@ -782,6 +1084,10 @@ void R_SetupBuffer ()
  
  void R_RenderActorView (AActor *actor, bool dontmaplines)
  {
@@ -590,7 +605,18 @@ index 0fdc8833..38bf0be4 100644
  	WallCycles.Reset();
  	PlaneCycles.Reset();
  	MaskedCycles.Reset();
-@@ -851,6 +1142,13 @@ void R_RenderActorView (AActor *actor, bool dontmaplines)
+@@ -843,6 +1149,10 @@ void R_RenderActorView (AActor *actor, bool dontmaplines)
+ 	PO_LinkToSubsectors();
+ 	if (r_polymost < 2)
+ 	{
++#ifdef __EMSCRIPTEN__
++		if (zangpu) ZanCollectSprites ();
++		else
++#endif
+ 		R_RenderBSPNode (nodes + numnodes - 1);	// The head node is the last node output.
+ 		R_3D_ResetClip(); // reset clips (floor/ceiling)
+ 	}
+@@ -851,6 +1161,13 @@ void R_RenderActorView (AActor *actor, bool dontmaplines)
  
  	NetUpdate ();
  
@@ -605,7 +631,7 @@ index 0fdc8833..38bf0be4 100644
  	{
  		PlaneCycles.Clock();
 diff --git a/src/r_swrenderer.cpp b/src/r_swrenderer.cpp
-index 9c67c77e..279e0a81 100644
+index 9c67c77e..60fa18ac 100644
 --- a/src/r_swrenderer.cpp
 +++ b/src/r_swrenderer.cpp
 @@ -179,8 +179,16 @@ void FSoftwareRenderer::DrawRemainingPlayerSprites()
@@ -614,7 +640,7 @@ index 9c67c77e..279e0a81 100644
  
 +#ifdef __EMSCRIPTEN__
 +#include <emscripten.h>
-+EM_JS(int, zan_pitchlimit, (), { return Module.zan3d ? (Module.zanMaxPitch | 0) : 0; });
++EM_JS(int, zan_pitchlimit, (), { return (Module.zan3d || Module.zanGpu) ? (Module.zanMaxPitch | 0) : 0; });
 +#endif
 +
  int FSoftwareRenderer::GetMaxViewPitch(bool down)

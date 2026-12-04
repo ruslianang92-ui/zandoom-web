@@ -189,7 +189,7 @@
       `precision highp float; uniform sampler2D tex; uniform vec3 fw, rt, up; uniform vec2 tn; uniform float has; varying vec2 n;
       void main(){ vec3 d = normalize(fw + rt * n.x * tn.x + up * n.y * tn.y);
         float yaw = atan(d.y, d.x), pit = asin(clamp(d.z, -1., 1.));
-        vec2 uv = vec2(fract(-yaw * 4. / 6.2831853), clamp(1. - (pit + .2) / 1.2, 0., 1.));
+        vec2 uv = vec2(fract(-yaw * 4. / 6.2831853), clamp(1. - (pit + .35) / 1.92, .004, .996));
         gl_FragColor = has > .5 ? vec4(texture2D(tex, uv).rgb, 1.) : vec4(.3, .4, .6, 1.); }`);
     const comp = mk(`attribute vec3 p; attribute vec2 t; attribute float l; void main(){ gl_Position = vec4(p.xy, 0., 1.); }`,
       `precision highp float; uniform sampler2D tex; uniform vec2 res; uniform vec4 rect;
@@ -198,6 +198,8 @@
         vec3 key = texture2D(tex, (rect.xy + vec2(1., rect.w * .5)) / res).rgb;
         if (q.x >= rect.x && q.y >= rect.y && q.x < rect.x + rect.z && q.y < rect.y + rect.w && distance(c.rgb, key) < .03) discard;
         gl_FragColor = vec4(c.rgb, 1.); }`);
+    const tint = mk(`attribute vec3 p; attribute vec2 t; attribute float l; void main(){ gl_Position = vec4(p.xy, 0., 1.); }`,
+      `precision mediump float; uniform vec4 col; void main(){ gl_FragColor = col; }`);
     const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,0, 0,0, 0,  1,-1,0, 0,0, 0,  -1,1,0, 0,0, 0,  1,1,0, 0,0, 0]), gl.STATIC_DRAW);
     const texs = new Map();
@@ -336,6 +338,13 @@
             gl.drawArrays(gl.TRIANGLES, 0, 6);
             if (pass === 1) { gl.disable(gl.BLEND); gl.depthMask(true); }
           }
+          // kilatan layar (luka/ambil item) pada adegan 3D, sama seperti pada HUD
+          if (c.length > 7 && F.cam[7] > .004) {
+            gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(tint.p);
+            gl.bindBuffer(gl.ARRAY_BUFFER, quad); attrs(); gl.uniform4f(tint.u('col'), F.cam[4], F.cam[5], F.cam[6], F.cam[7]);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
+            gl.useProgram(scene.p);
+          }
         } catch (e) { if (!game.zanGpuErr) { game.zanGpuErr = 1; log('GALAT renderer GPU: ' + (e.stack || e)); } }
       }
       gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.viewport(0, 0, W, H);
@@ -394,13 +403,13 @@
       $('server').disabled = $('cam').disabled = $('res').disabled = $('cap').disabled = $('dbg').disabled = true;
       $('canvas').focus();
       const mode = $('cam').value, gl = mode === 'gl', cam3d = mode === 'fake', gpu = mode === 'gpu';
-      game.zan3d = cam3d; game.zanMaxPitch = gpu ? 80 : MAX_PITCH; game.zanGpu = gpu;
+      game.zan3d = cam3d; game.zanMaxPitch = gpu ? 89 : MAX_PITCH; game.zanGpu = gpu;
       if (cam3d) startView(game);
       if (gpu) startGpu(game);
       game.callMain(['-iwad', 'doom2.wad', '-width', $('res').value.split('x')[0], '-height', $('res').value.split('x')[1],
         ...(gl ? ['+gl_usevbo', '2', '+gl_texture_filter', '0', '+gl_lightmode', '8'] : gpu ? [] : ['-software']),
         ...(cam3d ? ['+fov', String(SRC_FOV), '+freelook', '1', '+crosshair', '0'] : []),
-        ...(gpu ? ['-software', '+freelook', '1', '+fov', '90'] : []),
+        ...(gpu ? ['-software', '+freelook', '1', '+fov', '90', '+wipetype', '0'] : []),
         ...($('cap').checked ? ['+cl_capfps', '1'] : []), ...dbgArgs, ...extra]);
     } catch (e) {
       log('GALAT: ' + (e.stack || e.message || e));
