@@ -268,7 +268,7 @@ index 059214fa..02b61812 100644
  
  	// If sendto returns -1, there was an error.
 diff --git a/src/r_main.cpp b/src/r_main.cpp
-index 0fdc8833..a9a76e0d 100644
+index 0fdc8833..ccc3c4bf 100644
 --- a/src/r_main.cpp
 +++ b/src/r_main.cpp
 @@ -63,6 +63,12 @@
@@ -284,7 +284,7 @@ index 0fdc8833..a9a76e0d 100644
  
  
  // MACROS ------------------------------------------------------------------
-@@ -581,6 +587,210 @@ void R_SetupColormap(player_t *player)
+@@ -581,6 +587,220 @@ void R_SetupColormap(player_t *player)
  //
  //==========================================================================
  
@@ -338,7 +338,17 @@ index 0fdc8833..a9a76e0d 100644
 +		if (w > 0 && h > 0 && w <= 2048 && h <= 2048)
 +		{
 +			std::vector<unsigned char> px ((size_t)w * h * 4, 0);
-+			for (int x = 0; x < w; x++)
++			const BYTE *whole = tex->bMasked ? NULL : tex->GetPixels();	// penuh dan buram (lantai/atap/dinding biasa)
++			for (int x = 0; whole != NULL && x < w; x++)
++			{
++				for (int y = 0; y < h; y++)
++				{
++					PalEntry c = GPalette.BaseColors[whole[(size_t)x * h + y]];
++					unsigned char *p = &px[((size_t)y * w + x) * 4];
++					p[0] = c.r; p[1] = c.g; p[2] = c.b; p[3] = 255;
++				}
++			}
++			for (int x = 0; whole == NULL && x < w; x++)
 +			{
 +				const FTexture::Span *spans = NULL;
 +				const BYTE *col = tex->GetColumn (x, &spans);
@@ -495,7 +505,7 @@ index 0fdc8833..a9a76e0d 100644
  void R_SetupFreelook()
  {
  	{
-@@ -594,6 +804,10 @@ void R_SetupFreelook()
+@@ -594,6 +814,10 @@ void R_SetupFreelook()
  		{
  			dy = 0;
  		}
@@ -506,7 +516,7 @@ index 0fdc8833..a9a76e0d 100644
  
  		centeryfrac = (viewheight << (FRACBITS-1)) + dy;
  		centery = centeryfrac >> FRACBITS;
-@@ -782,6 +996,10 @@ void R_SetupBuffer ()
+@@ -782,6 +1006,10 @@ void R_SetupBuffer ()
  
  void R_RenderActorView (AActor *actor, bool dontmaplines)
  {
@@ -517,7 +527,7 @@ index 0fdc8833..a9a76e0d 100644
  	WallCycles.Reset();
  	PlaneCycles.Reset();
  	MaskedCycles.Reset();
-@@ -851,6 +1069,13 @@ void R_RenderActorView (AActor *actor, bool dontmaplines)
+@@ -851,6 +1079,13 @@ void R_RenderActorView (AActor *actor, bool dontmaplines)
  
  	NetUpdate ();
  
