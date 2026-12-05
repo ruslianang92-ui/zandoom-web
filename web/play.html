@@ -32,6 +32,8 @@
 <details><summary>Opsi lanjutan GL (untuk diagnosis)</summary>
 <input id="dbg" size="70" placeholder="contoh: LIBGL_BEGINEND=0 +gl_texture_filter 0">
 <br><small>Awalan LIBGL_ = opsi gl4es; selebihnya = argumen mesin (cvar, misal +gl_lightmode 8). Pisahkan dengan spasi.</small></details>
+<p><label>Mod untuk main sendiri (opsional, pilih <b>sebelum</b> doom2.wad): <input id="mods" type="file" multiple accept=".wad,.pk3,.pk7,.zip,.deh,.bex"></label>
+<br><small>Mod disimpan di memori saja dan hilang saat tab ditutup. Mod yang butuh fitur GZDoom (ZScript dsb.) tidak jalan; mod Doom/Boom/ZDoom/Zandronum biasa jalan.</small></p>
 <p><input id="wad" type="file" accept=".wad"></p>
 <div id="stage"><canvas id="canvas" width="640" height="480" tabindex="0" oncontextmenu="event.preventDefault()"></canvas><canvas id="view" width="640" height="480" hidden></canvas></div>
 <pre id="log"></pre>
@@ -239,6 +241,7 @@
         const fr = L.segI[i * 4], bk = L.segI[i * 4 + 1], sd = L.segI[i * 4 + 2], fl = L.segI[i * 4 + 3];
         const x1 = L.segF[i * 5], y1 = L.segF[i * 5 + 1], x2 = L.segF[i * 5 + 2], y2 = L.segF[i * 5 + 3], off = L.segF[i * 5 + 4];
         const len = Math.hypot(x2 - x1, y2 - y1);
+        const eU = F.secI[fr * 4 + 2] ? 0 : .5, eD = F.secI[fr * 4 + 3] ? 0 : .5;   // tidak melebihi atap/lantai langit
         let l = light(fr); if (y1 === y2) l -= 16 / 255; else if (x1 === x2) l += 16 / 255;
         const fz1 = zAt(fr, x1, y1, 0), fc1 = zAt(fr, x1, y1, 1), fz2 = zAt(fr, x2, y2, 0), fc2 = zAt(fr, x2, y2, 1);
         const part = p => ({ k: F.sideI[sd * 3 + p], xo: F.sideF[sd * 6 + p * 2], yo: F.sideF[sd * 6 + p * 2 + 1] });
@@ -246,7 +249,7 @@
         if (bk < 0) {
           const m = part(1), T = m.k >= 0 && getTex(m.k); if (!T) continue;
           const [u1, u2] = U(T, m.xo);
-          wall(m.k, x1, y1, fz1, fc1, x2, y2, fz2, fc2, u1, u2, (fl & 16) ? fz1 + T.h : fc1, m.yo, T, l, .5, .5);
+          wall(m.k, x1, y1, fz1, fc1, x2, y2, fz2, fc2, u1, u2, (fl & 16) ? fz1 + T.h : fc1, m.yo, T, l, eD, eU);
           continue;
         }
         const bz1 = zAt(bk, x1, y1, 0), bc1 = zAt(bk, x1, y1, 1), bz2 = zAt(bk, x2, y2, 0), bc2 = zAt(bk, x2, y2, 1);
@@ -254,12 +257,12 @@
         if (!bothSky && (fc1 > bc1 + .01 || fc2 > bc2 + .01)) {
           const t = part(0), T = t.k >= 0 && getTex(t.k);
           if (T) { const [u1, u2] = U(T, t.xo);
-            wall(t.k, x1, y1, Math.min(bc1, fc1), fc1, x2, y2, Math.min(bc2, fc2), fc2, u1, u2, (fl & 8) ? fc1 : bc1 + T.h, t.yo, T, l, 0, .5); }
+            wall(t.k, x1, y1, Math.min(bc1, fc1), fc1, x2, y2, Math.min(bc2, fc2), fc2, u1, u2, (fl & 8) ? fc1 : bc1 + T.h, t.yo, T, l, 0, eU); }
         }
         if (bz1 > fz1 + .01 || bz2 > fz2 + .01) {
           const t = part(2), T = t.k >= 0 && getTex(t.k);
           if (T) { const [u1, u2] = U(T, t.xo);
-            wall(t.k, x1, y1, fz1, Math.max(bz1, fz1), x2, y2, fz2, Math.max(bz2, fz2), u1, u2, (fl & 8) ? fc1 : bz1, t.yo, T, l, .5, 0); }
+            wall(t.k, x1, y1, fz1, Math.max(bz1, fz1), x2, y2, fz2, Math.max(bz2, fz2), u1, u2, (fl & 8) ? fc1 : bz1, t.yo, T, l, eD, 0); }
         }
         const m = part(1), T = m.k >= 0 && getTex(m.k);
         if (T) {   // tekstur tengah tembus pandang (pintu teralis, jendela), tanpa pengulangan vertikal
@@ -340,7 +343,7 @@
     const snapTex = gl.createTexture(), colTex = gl.createTexture();
     for (const t of [snapTex, colTex]) { gl.bindTexture(gl.TEXTURE_2D, t);
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); }
-    let haveSnap = false, meltT0 = 0, snapW = 0, snapH = 0;
+    let lastState = -99, haveSnap = false, meltT0 = 0, snapW = 0, snapH = 0;
     const startMelt = () => {
       const c = new Uint8Array(320); let y = -Math.floor(Math.random() * 16); c[0] = -y * 16;
       for (let i = 1; i < 320; i++) { y += Math.floor(Math.random() * 3) - 1; y = Math.max(-15, Math.min(0, y)); c[i] = -y * 16; }
@@ -357,7 +360,9 @@
       gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, W, H);
       gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const fresh = F && L && v && v.w > 0;   // tetap gambar adegan terakhir saat mesin sedang lambat/memuat: warna kunci tidak pernah bocor ke layar
-      if (fresh && L.gen !== lastGen && haveSnap && !meltT0) startMelt();
+      const gst = game.zanState;   // melt juga saat pindah keadaan: level -> layar skor -> level berikutnya, seperti game asli
+      let stChanged = false; if (gst !== undefined && gst !== lastState) { stChanged = lastState !== -99; lastState = gst; }
+      if (((fresh && L.gen !== lastGen) || stChanged) && haveSnap && !meltT0) startMelt();
       if (fresh) {
         try {
           if (L.gen !== lastGen || !built || !same(built.secF, F.secF) || !same(built.secI, F.secI) || !same(built.sideF, F.sideF) || !same(built.sideI, F.sideI)) {
@@ -412,6 +417,14 @@
             gl.bindBuffer(gl.ARRAY_BUFFER, quad); attrs(); gl.uniform4f(tint.u('col'), F.cam[4], F.cam[5], F.cam[6], F.cam[7]);
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
             gl.useProgram(scene.p);
+          }
+          // dim/blend menu & konsol yang tidak boleh dicampur warna kunci: digambar di sini pada adegan saja
+          for (const d of game.zanDims || []) {
+            const x0 = Math.max(v.x, d[4]), y0 = Math.max(v.y, d[5]), x1 = Math.min(v.x + v.w, d[4] + d[6]), y1 = Math.min(v.y + v.h, d[5] + d[7]);
+            if (x1 <= x0 || y1 <= y0 || !(d[3] > 0)) continue;
+            gl.scissor(x0, H - y1, x1 - x0, y1 - y0); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            gl.useProgram(tint.p); gl.bindBuffer(gl.ARRAY_BUFFER, quad); attrs(); gl.uniform4f(tint.u('col'), d[0], d[1], d[2], Math.min(1, d[3]));
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.useProgram(scene.p);
           }
         } catch (e) { if (!game.zanGpuErr) { game.zanGpuErr = 1; log('GALAT renderer GPU: ' + (e.stack || e)); } }
       }
@@ -474,13 +487,22 @@
       game.FS.writeFile('/game/doom2.wad', wad);
       game.FS.writeFile('/game/zandronum.pk3', pk3);
       const target = $('server').value.trim();
-      const extra = target ? await connect(game, target) : [];
+      let extra = target ? await connect(game, target) : [];
+      if (!target && $('mods').files.length) {   // mod hanya untuk main sendiri
+        game.FS.mkdir('/game/mods'); const names = [];
+        for (const f of $('mods').files) {
+          const nm = f.name.replace(/[^A-Za-z0-9._-]/g, '_');
+          game.FS.writeFile('/game/mods/' + nm, new Uint8Array(await f.arrayBuffer())); names.push('mods/' + nm);
+          log('[mod] ' + nm + ' (' + Math.round(f.size / 1024) + ' KB)');
+        }
+        extra = ['-file', ...names];
+      }
       game.FS.chdir('/game');
       const dbg = ($('dbg').value || '').split(/\s+/).filter(Boolean);
       game.zanEnv = ['LIBGL_BEGINEND=0', 'LIBGL_NODEPTHTEX=1', 'LIBGL_NOTEXMAT=1', ...dbg.filter(t => /^LIBGL_\w+=/.test(t))].join(',');  // bawaan: terbukti mengurangi lantai bolong
       const dbgArgs = dbg.filter(t => !/^LIBGL_\w+=/.test(t));
       if (dbg.length) log('[opsi lanjutan] ' + dbg.join(' '));
-      $('server').disabled = $('cam').disabled = $('res').disabled = $('cap').disabled = $('dbg').disabled = true;
+      $('mods').disabled = $('server').disabled = $('cam').disabled = $('res').disabled = $('cap').disabled = $('dbg').disabled = true;
       $('canvas').focus();
       const mode = $('cam').value, gl = mode === 'gl', cam3d = mode === 'fake', gpu = mode === 'gpu';
       game.zan3d = cam3d; game.zanMaxPitch = gpu ? 89 : MAX_PITCH; game.zanGpu = gpu;

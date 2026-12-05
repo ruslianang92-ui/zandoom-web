@@ -54,10 +54,30 @@ index a912e955..5d9007c1 100644
  	const char *slash;
  
 diff --git a/src/d_main.cpp b/src/d_main.cpp
-index b0009d29..04359551 100644
+index b0009d29..a027b19e 100644
 --- a/src/d_main.cpp
 +++ b/src/d_main.cpp
-@@ -1267,6 +1267,10 @@ void D_ErrorCleanup ()
+@@ -858,6 +858,9 @@ CVAR (Flag, compat_noobituaries, zacompatflags, ZACOMPATF_NO_OBITUARIES);
+ //
+ //==========================================================================
+ 
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++#endif
+ void D_Display ()
+ {
+ 	bool wipe;
+@@ -869,6 +872,9 @@ void D_Display ()
+ 
+ 	if (nodrawers || screen == NULL)
+ 		return; 				// for comparative timing / profiling
++#ifdef __EMSCRIPTEN__
++	EM_ASM({ Module.zanState = $0; }, (int)gamestate);
++#endif
+ 	
+ 	cycle_t cycles;
+ 	
+@@ -1267,6 +1273,10 @@ void D_ErrorCleanup ()
  //
  //==========================================================================
  
@@ -68,7 +88,7 @@ index b0009d29..04359551 100644
  void D_DoomLoop ()
  {
  	int lasttic = 0;
-@@ -1370,6 +1374,16 @@ void D_DoomLoop ()
+@@ -1370,6 +1380,16 @@ void D_DoomLoop ()
  			}
  			D_ErrorCleanup ();
  		}
@@ -268,7 +288,7 @@ index 059214fa..02b61812 100644
  
  	// If sendto returns -1, there was an error.
 diff --git a/src/r_main.cpp b/src/r_main.cpp
-index 0fdc8833..a4090fa6 100644
+index 0fdc8833..e0f163a6 100644
 --- a/src/r_main.cpp
 +++ b/src/r_main.cpp
 @@ -63,6 +63,12 @@
@@ -284,7 +304,7 @@ index 0fdc8833..a4090fa6 100644
  
  
  // MACROS ------------------------------------------------------------------
-@@ -581,6 +587,298 @@ void R_SetupColormap(player_t *player)
+@@ -581,6 +587,312 @@ void R_SetupColormap(player_t *player)
  //
  //==========================================================================
  
@@ -497,8 +517,22 @@ index 0fdc8833..a4090fa6 100644
 +	}
 +}
 +
++EM_JS(void, zan_dims_swap, (), { Module.zanDims = Module.zanDimsNext || []; Module.zanDimsNext = []; });
++EM_JS(void, zan_dim_push, (int r, int g, int b, float a, int x, int y, int w, int h), {
++	(Module.zanDimsNext = Module.zanDimsNext || []).push([r / 255, g / 255, b / 255, a, x, y, w, h]);
++});
++
++// Dim/blend layar (menu, konsol) tidak boleh dicampur warna kunci: dicatat, lalu digambar GPU di atas adegan 3D
++bool ZanDimHook (int r, int g, int b, float a, int x, int y, int w, int h)
++{
++	if (gamestate != GS_LEVEL || !zan_gpu_on ()) return false;
++	zan_dim_push (r, g, b, a, x, y, w, h);
++	return true;
++}
++
 +static void ZanGpuFrame ()
 +{
++	zan_dims_swap ();
 +	ZanSendLevel ();
 +
 +	zanSecF.resize ((size_t)numsectors * 9);
@@ -583,7 +617,7 @@ index 0fdc8833..a4090fa6 100644
  void R_SetupFreelook()
  {
  	{
-@@ -594,6 +892,10 @@ void R_SetupFreelook()
+@@ -594,6 +906,10 @@ void R_SetupFreelook()
  		{
  			dy = 0;
  		}
@@ -594,7 +628,7 @@ index 0fdc8833..a4090fa6 100644
  
  		centeryfrac = (viewheight << (FRACBITS-1)) + dy;
  		centery = centeryfrac >> FRACBITS;
-@@ -782,6 +1084,10 @@ void R_SetupBuffer ()
+@@ -782,6 +1098,10 @@ void R_SetupBuffer ()
  
  void R_RenderActorView (AActor *actor, bool dontmaplines)
  {
@@ -605,7 +639,7 @@ index 0fdc8833..a4090fa6 100644
  	WallCycles.Reset();
  	PlaneCycles.Reset();
  	MaskedCycles.Reset();
-@@ -843,6 +1149,10 @@ void R_RenderActorView (AActor *actor, bool dontmaplines)
+@@ -843,6 +1163,10 @@ void R_RenderActorView (AActor *actor, bool dontmaplines)
  	PO_LinkToSubsectors();
  	if (r_polymost < 2)
  	{
@@ -616,7 +650,7 @@ index 0fdc8833..a4090fa6 100644
  		R_RenderBSPNode (nodes + numnodes - 1);	// The head node is the last node output.
  		R_3D_ResetClip(); // reset clips (floor/ceiling)
  	}
-@@ -851,6 +1161,13 @@ void R_RenderActorView (AActor *actor, bool dontmaplines)
+@@ -851,6 +1175,13 @@ void R_RenderActorView (AActor *actor, bool dontmaplines)
  
  	NetUpdate ();
  
@@ -1388,6 +1422,28 @@ index 0d04ce21..7d7371cf 100644
  #endif
  
  
+diff --git a/src/v_video.cpp b/src/v_video.cpp
+index 24b51c05..a9d5ff70 100644
+--- a/src/v_video.cpp
++++ b/src/v_video.cpp
+@@ -341,10 +341,17 @@ void DCanvas::Dim (PalEntry color)
+ //
+ //==========================================================================
+ 
++#ifdef __EMSCRIPTEN__
++bool ZanDimHook (int r, int g, int b, float a, int x, int y, int w, int h);
++#endif
+ void DCanvas::Dim (PalEntry color, float damount, int x1, int y1, int w, int h)
+ {
+ 	if (damount == 0.f)
+ 		return;
++#ifdef __EMSCRIPTEN__
++	if (ZanDimHook (color.r, color.g, color.b, damount, x1, y1, w, h))
++		return;
++#endif
+ 
+ 	DWORD *bg2rgb;
+ 	DWORD fg;
 diff --git a/src/zzautozend.cpp b/src/zzautozend.cpp
 index 6d7acfd0..c03faf17 100644
 --- a/src/zzautozend.cpp
