@@ -186,12 +186,15 @@
         gl_FragColor = vec4(c.rgb * l, alpha); }`);
     const sky = mk(`attribute vec3 p; attribute vec2 t; attribute float l; varying vec2 n;
       void main(){ n = p.xy; gl_Position = vec4(p.xy, 1., 1.); }`,
-      `precision highp float; uniform sampler2D tex; uniform vec3 fw, rt, up; uniform vec2 tn; uniform vec2 ts; uniform float has; varying vec2 n;
+      `precision highp float; uniform sampler2D tex; uniform vec3 fw, rt, up; uniform vec2 tn; uniform vec2 ts; uniform vec3 capT, capB; uniform float has; varying vec2 n;
       void main(){ vec3 d = normalize(fw + rt * n.x * tn.x + up * n.y * tn.y);
         float yaw = atan(d.y, d.x), pit = asin(clamp(d.z, -1., 1.));
         float rows = .78 * ts.y - pit * 162.97;   // skala asli Doom: 256 piksel tekstur = 90 derajat, ufuk di baris ~78%
-        vec2 uv = vec2(fract(-yaw * (256. / ts.x) * 4. / 6.2831853), clamp(rows, 3., ts.y - 3.) / ts.y);
-        gl_FragColor = has > .5 ? vec4(texture2D(tex, uv).rgb, 1.) : vec4(.3, .4, .6, 1.); }`);
+        vec2 uv = vec2(fract(-yaw * (256. / ts.x) * 4. / 6.2831853), clamp(rows, 2., ts.y - 2.) / ts.y);
+        vec3 sc = texture2D(tex, uv).rgb;
+        float fa = smoothstep(-4., ts.y * .45, -rows), fb = smoothstep(-4., ts.y * .45, rows - ts.y);
+        sc = mix(mix(sc, capT, fa), capB, fb);
+        gl_FragColor = has > .5 ? vec4(sc, 1.) : vec4(.3, .4, .6, 1.); }`);
     const comp = mk(`attribute vec3 p; attribute vec2 t; attribute float l; void main(){ gl_Position = vec4(p.xy, 0., 1.); }`,
       `precision highp float; uniform sampler2D tex; uniform vec2 res; uniform vec4 rect;
       void main(){ vec2 q = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y);
@@ -307,6 +310,24 @@
       gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 12); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 24, 20); };
     const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };
     const sprBuf = gl.createBuffer();
+    // ---- mouse mulus: kamera diputar di halaman setiap frame layar (60 Hz) memakai gerakan mouse yang belum dipakai mesin;
+    // faktor derajat/piksel dipelajari otomatis dari perubahan sudut yang dilaporkan mesin ----
+    let totX = 0, totY = 0, obsX = 0, obsY = 0, lastF = null, lastTh = 0, lastP = 0, kx = 0, kp = 0, haveLast = false;
+    document.addEventListener('mousemove', e => { if (document.pointerLockElement === src) { totX += e.movementX || 0; totY += e.movementY || 0; } }, true);
+    const wrapA = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+    const smoothLook = (F, v) => {
+      if (F !== lastF) {
+        const th = F.cam[3];
+        if (haveLast) {
+          const sx = totX - obsX, sy = totY - obsY;
+          if (Math.abs(sx) >= 4) { const r = wrapA(th - lastTh) / sx; if (Math.abs(r) > 1e-4 && Math.abs(r) < 2e-2) kx = kx ? kx * .7 + r * .3 : r; }
+          if (Math.abs(sy) >= 4) { const r = (v.p - lastP) / sy; if (Math.abs(r) > .005 && Math.abs(r) < .8) kp = kp ? kp * .7 + r * .3 : r; }
+        }
+        lastF = F; lastTh = th; lastP = v.p; obsX = totX; obsY = totY; haveLast = true;
+      }
+      const cl = (x, m) => Math.max(-m, Math.min(m, x));
+      return [cl(kx * (totX - obsX), .35), cl(kp * (totY - obsY), 25)];
+    };
     // ---- melt layar: potret frame terakhir lalu meluncur turun per kolom, mengungkap adegan baru ----
     const melt = mk(`attribute vec3 p; attribute vec2 t; attribute float l; void main(){ gl_Position = vec4(p.xy, 0., 1.); }`,
       `precision highp float; uniform sampler2D snap, cols; uniform vec2 res; uniform float tk;
@@ -343,7 +364,8 @@
             build(L, F); built = { secF: F.secF, secI: F.secI, sideF: F.sideF, sideI: F.sideI }; lastGen = L.gen;
           }
           gl.enable(gl.SCISSOR_TEST); gl.scissor(v.x, H - v.y - v.h, v.w, v.h); gl.viewport(v.x, H - v.y - v.h, v.w, v.h);
-          const th = ((F.cam[3]) ), ph = -v.p * Math.PI / 180;   // pitch: positif = turun
+          const sl = smoothLook(F, v);
+          const th = F.cam[3] + sl[0], ph = -Math.max(-89, Math.min(89, v.p + sl[1])) * Math.PI / 180;   // pitch: positif = turun
           const cT = Math.cos(th), sT = Math.sin(th), cP = Math.cos(ph), sP = Math.sin(ph);
           const f = [cT * cP, sT * cP, sP], r = [sT, -cT, 0], u = [-cT * sP, -sT * sP, cP], c = F.cam;
           const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -356,7 +378,11 @@
           const sk = F.sky >= 0 && getTex(F.sky);
           gl.activeTexture(gl.TEXTURE0); if (sk) gl.bindTexture(gl.TEXTURE_2D, sk.t);
           gl.uniform1i(sky.u('tex'), 0); gl.uniform3fv(sky.u('fw'), f); gl.uniform3fv(sky.u('rt'), r); gl.uniform3fv(sky.u('up'), u);
-          gl.uniform2f(sky.u('tn'), tH, tV); gl.uniform1f(sky.u('has'), sk ? 1 : 0); if (sk) gl.uniform2f(sky.u('ts'), sk.w * 1, sk.h * 1);
+          gl.uniform2f(sky.u('tn'), tH, tV); gl.uniform1f(sky.u('has'), sk ? 1 : 0); if (sk) { gl.uniform2f(sky.u('ts'), sk.w * 1, sk.h * 1);
+            if (!sk.cap) { const d = game.zanTex[F.sky], w = d.w, h = d.h, a = [0, 0, 0], b = [0, 0, 0], n = Math.min(4, h);
+              for (let y = 0; y < n; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) { a[c] += d.data[(y * w + x) * 4 + c]; b[c] += d.data[((h - 1 - y) * w + x) * 4 + c]; }
+              sk.cap = [a.map(z => z / (255 * w * n)), b.map(z => z / (255 * w * n))]; }
+            gl.uniform3fv(sky.u('capT'), sk.cap[0]); gl.uniform3fv(sky.u('capB'), sk.cap[1]); }
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
           gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
           gl.useProgram(scene.p); gl.uniformMatrix4fv(scene.u('m'), false, M); gl.uniform3f(scene.u('cam'), c[0], c[1], c[2]);
