@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tes GPU</title>
+<style>body{font:15px system-ui;margin:16px;background:#111;color:#eee}td,th{padding:4px 10px;text-align:left}.ok{color:#6d6}.bad{color:#f66}pre{background:#000;padding:8px;white-space:pre-wrap}</style></head>
+<body><h2>Tes GPU untuk Zandoom-web</h2>
+<p>Halaman ini menguji hal-hal yang dipakai renderer OpenGL game. Cukup buka, lalu salin hasil di bawah ke chat.</p>
+<table id="t"></table><pre id="info"></pre><button id="cp">Salin hasil</button>
+<canvas id="c" width="64" height="64" style="display:none"></canvas>
+<script>
+const c = document.getElementById('c');
+const gl = c.getContext('webgl', { depth: true, stencil: true, alpha: false, antialias: false });
+const rows = [], info = [];
+const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+const pr = gl.createProgram();
+gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec3 a; uniform mat4 m; void main(){ gl_Position = m * vec4(a, 1.); }'));
+gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, 'precision highp float; uniform vec3 col; void main(){ gl_FragColor = vec4(col, 1.); }'));
+gl.linkProgram(pr); gl.useProgram(pr);
+const buf = gl.createBuffer(), ibuf = gl.createBuffer();
+const loc = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(loc);
+const persp = (n, f) => { const t = 1 / Math.tan(Math.PI / 4), r = 1;
+  return new Float32Array([t, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]); };
+const ident = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+const u = n => gl.getUniformLocation(pr, n);
+function begin(n, f) { gl.disable(gl.DEPTH_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.POLYGON_OFFSET_FILL);
+  gl.depthRange(0, 1); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clearColor(0, 0, 0, 1); gl.clearDepth(1); gl.clearStencil(0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+  gl.uniformMatrix4fv(u('m'), false, n ? persp(n, f) : ident); }
+function draw(v, col, mode = gl.TRIANGLES, idx) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STREAM_DRAW);
+  gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0); gl.uniform3f(u('col'), ...col);
+  if (idx) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STREAM_DRAW); gl.drawElements(mode, idx.length, gl.UNSIGNED_SHORT, 0); }
+  else gl.drawArrays(mode, 0, v.length / 3); }
+const px = (x, y) => { const o = new Uint8Array(4); gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, o); return [...o].slice(0, 3); };
+const is = (p, c) => p.every((v, i) => Math.abs(v - c[i] * 255) < 8);
+const fracIs = (c0) => { let n = 0, t = 0; for (let y = 2; y < 62; y += 4) for (let x = 2; x < 62; x += 4) { t++; if (is(px(x, y), c0)) n++; } return n / t; };
+const add = (name, ok, detail = '') => rows.push([name, ok, detail]);
+const R = [1, 0, 0], G = [0, 1, 0], B = [0, 0, 1];
+
+// 1. segitiga raksasa menutupi layar (guard band)
+begin(0); draw([-1000, -1000, 0, 1000, -1000, 0, 0, 1000, 0], G);
+add('Segitiga sangat besar (guard band)', fracIs(G) > .99, (fracIs(G) * 100).toFixed(0) + '% layar terisi');
+// 2. lantai besar melewati bidang dekat (near plane)
+begin(12, 32768);
+draw([-5000, -50, 20, 5000, -50, 20, 5000, -50, -20000, -5000, -50, -20000], G, gl.TRIANGLE_FAN);
+add('Lantai besar menembus near plane (fan)', fracIs(G) > .3 && is(px(32, 2), G), (fracIs(G) * 100).toFixed(0) + '% terisi (harus >30%, bawah layar hijau)');
+// 3. indeks 16-bit
+begin(0); draw([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], G, gl.TRIANGLES, [0, 1, 2, 0, 2, 3]);
+add('drawElements indeks 16-bit', fracIs(G) > .99, '');
+// 4. presisi depth
+let bits = gl.getParameter(gl.DEPTH_BITS); info.push('DEPTH_BITS=' + bits + ' STENCIL_BITS=' + gl.getParameter(gl.STENCIL_BITS));
+begin(12, 32768);
+const quad = z => { const k = Math.max(3000, z * 2); return [-k, -k, -z, k, -k, -z, k, k, -z, -k, k, -z]; };
+draw(quad(1500), R, gl.TRIANGLE_FAN); draw(quad(1496), G, gl.TRIANGLE_FAN);
+add('Presisi depth (selisih 4 unit di jarak 1500)', fracIs(G) > .99, (fracIs(G) * 100).toFixed(0) + '% benar');
+begin(12, 32768);
+draw(quad(8000), R, gl.TRIANGLE_FAN); draw(quad(7950), G, gl.TRIANGLE_FAN);
+add('Presisi depth (selisih 50 unit di jarak 8000)', fracIs(G) > .99, (fracIs(G) * 100).toFixed(0) + '% benar');
+// 5. depthRange(1,1) + ALWAYS (trik langit)
+begin(12, 32768);
+draw(quad(1000), G, gl.TRIANGLE_FAN);
+gl.depthRange(1, 1); gl.depthFunc(gl.ALWAYS); draw(quad(500), R, gl.TRIANGLE_FAN);
+gl.depthFunc(gl.LEQUAL); gl.depthRange(0, 1); draw(quad(2000), B, gl.TRIANGLE_FAN);
+add('depthRange(1,1)+ALWAYS lalu gambar di belakangnya', fracIs(B) > .99, '(trik langit; hasil biru = benar) biru ' + (fracIs(B) * 100).toFixed(0) + '%');
+// 6. polygon offset
+begin(12, 32768);
+draw(quad(1000), R, gl.TRIANGLE_FAN); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -128); draw(quad(1000), G, gl.TRIANGLE_FAN);
+add('polygonOffset(-1,-128) pada bidang sebidang', fracIs(G) > .99, (fracIs(G) * 100).toFixed(0) + '% benar');
+// 7. stencil
+begin(0); gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 1, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+draw([-1, -1, 0, 0, -1, 0, 0, 1, 0, -1, 1, 0], R, gl.TRIANGLE_FAN);
+gl.stencilFunc(gl.EQUAL, 1, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP); draw([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], G, gl.TRIANGLE_FAN);
+add('Stencil', is(px(10, 32), G) && is(px(54, 32), [0, 0, 0]), '');
+// 8. rentang hitung fragment & info
+for (const [n, p] of [['highp fragment', gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)], ['mediump fragment', gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.MEDIUM_FLOAT)]])
+  info.push(n + ': precision=' + (p && p.precision) + ' range=' + (p && p.rangeMax));
+const x = gl.getExtension('WEBGL_debug_renderer_info');
+info.push('GPU=' + (x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : '?'));
+info.push('Versi=' + gl.getParameter(gl.VERSION)); info.push('Ekstensi=' + gl.getSupportedExtensions().join(','));
+info.push('MAX_TEXTURE_SIZE=' + gl.getParameter(gl.MAX_TEXTURE_SIZE) + ' MAX_VARYING_VECTORS=' + gl.getParameter(gl.MAX_VARYING_VECTORS));
+document.getElementById('t').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td class="${r[1] ? 'ok' : 'bad'}">${r[1] ? 'LULUS' : 'GAGAL'}</td><td>${r[2]}</td></tr>`).join('');
+const txt = rows.map(r => `${r[1] ? 'LULUS' : 'GAGAL'} - ${r[0]} ${r[2]}`).join('\n') + '\n' + info.join('\n');
+document.getElementById('info').textContent = txt;
+document.getElementById('cp').onclick = () => navigator.clipboard.writeText(txt);
+</script></body></html>

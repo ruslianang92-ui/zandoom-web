@@ -1,0 +1,3 @@
+Engine: https://github.com/DrinkyBird/zan-mirror-test.git commit 8fd0a0c67fe70e5b445287d9f2c5f1a2ab4b64ee
+Perubahan: https://github.com/ruslianang92-ui/zandoom-web/blob/de9eda9dd86bf807b7b06ea42d8f5094ceda5b94/web/zan.patch
+OpenGL: https://github.com/ptitSeb/gl4es dan https://github.com/ptitSeb/GLU
