@@ -1,0 +1,107 @@
+configure: cmake -S zstd/build/cmake -B zstd-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/home/runner/work/zandoom-web/zandoom-web/prefix -DZSTD_BUILD_SHARED=OFF -DZSTD_BUILD_PROGRAMS=OFF -DZSTD_MULTITHREAD_SUPPORT=OFF -DCMAKE_TOOLCHAIN_FILE=/home/runner/work/_temp/e181ab80-d4c8-43ab-89a2-ea174cbeb5f9/emsdk-main/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake -DCMAKE_CROSSCOMPILING_EMULATOR=/home/runner/work/_temp/e181ab80-d4c8-43ab-89a2-ea174cbeb5f9/emsdk-main/node/24.19.0_64bit/bin/node
+CMake Deprecation Warning at CMakeLists.txt:10 (cmake_minimum_required):
+  Compatibility with CMake < 3.10 will be removed from a future version of
+  CMake.
+
+  Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+  to tell CMake that the project requires at least <min> but has been updated
+  to work with policies introduced by <max> or earlier.
+
+
+-- The ASM compiler identification is unknown
+-- Found assembler: /home/runner/work/_temp/e181ab80-d4c8-43ab-89a2-ea174cbeb5f9/emsdk-main/upstream/emscripten/emcc
+-- Warning: Did not find file Compiler/-ASM
+-- ZSTD VERSION: 1.5.6
+-- Performing Test C_FLAG_WALL
+-- Performing Test C_FLAG_WALL - Success
+-- Performing Test CXX_FLAG_WALL
+-- Performing Test CXX_FLAG_WALL - Success
+-- Performing Test C_FLAG_WEXTRA
+-- Performing Test C_FLAG_WEXTRA - Success
+-- Performing Test CXX_FLAG_WEXTRA
+-- Performing Test CXX_FLAG_WEXTRA - Success
+-- Performing Test C_FLAG_WUNDEF
+-- Performing Test C_FLAG_WUNDEF - Success
+-- Performing Test CXX_FLAG_WUNDEF
+-- Performing Test CXX_FLAG_WUNDEF - Success
+-- Performing Test C_FLAG_WSHADOW
+-- Performing Test C_FLAG_WSHADOW - Success
+-- Performing Test CXX_FLAG_WSHADOW
+-- Performing Test CXX_FLAG_WSHADOW - Success
+-- Performing Test C_FLAG_WCAST_ALIGN
+-- Performing Test C_FLAG_WCAST_ALIGN - Success
+-- Performing Test CXX_FLAG_WCAST_ALIGN
+-- Performing Test CXX_FLAG_WCAST_ALIGN - Success
+-- Performing Test C_FLAG_WCAST_QUAL
+-- Performing Test C_FLAG_WCAST_QUAL - Success
+-- Performing Test CXX_FLAG_WCAST_QUAL
+-- Performing Test CXX_FLAG_WCAST_QUAL - Success
+-- Performing Test C_FLAG_WSTRICT_PROTOTYPES
+-- Performing Test C_FLAG_WSTRICT_PROTOTYPES - Success
+-- Performing Test LD_FLAG_Z_NOEXECSTACK
+-- Performing Test LD_FLAG_Z_NOEXECSTACK - Success
+-- Performing Test C_FLAG_QUNUSED_ARGUMENTS
+-- Performing Test C_FLAG_QUNUSED_ARGUMENTS - Success
+-- Performing Test CXX_FLAG_QUNUSED_ARGUMENTS
+-- Performing Test CXX_FLAG_QUNUSED_ARGUMENTS - Success
+-- Performing Test C_FLAG_WA_NOEXECSTACK
+-- Performing Test C_FLAG_WA_NOEXECSTACK - Success
+-- Performing Test CXX_FLAG_WA_NOEXECSTACK
+-- Performing Test CXX_FLAG_WA_NOEXECSTACK - Success
+-- CMAKE_INSTALL_PREFIX: /home/runner/work/zandoom-web/zandoom-web/prefix
+-- CMAKE_INSTALL_LIBDIR: lib
+-- ZSTD_LEGACY_SUPPORT defined!
+-- ZSTD_MULTITHREAD_SUPPORT is disabled
+-- Warning: Did not find file Compiler/-ASM
+-- Configuring done (12.6s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/runner/work/zandoom-web/zandoom-web/zstd-build
+[  2%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/common/entropy_common.c.o
+[  5%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/common/error_private.c.o
+[  8%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/common/debug.c.o
+[ 10%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/common/fse_decompress.c.o
+[ 13%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/common/pool.c.o
+[ 16%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/common/threading.c.o
+[ 18%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/common/xxhash.c.o
+[ 21%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/common/zstd_common.c.o
+[ 24%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/compress/fse_compress.c.o
+[ 27%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/compress/hist.c.o
+[ 29%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/compress/huf_compress.c.o
+[ 32%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/compress/zstd_compress.c.o
+[ 35%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/compress/zstd_compress_literals.c.o
+[ 37%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/compress/zstd_compress_sequences.c.o
+[ 40%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/compress/zstd_compress_superblock.c.o
+[ 43%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/compress/zstd_double_fast.c.o
+[ 45%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/compress/zstd_fast.c.o
+[ 48%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/compress/zstd_lazy.c.o
+[ 51%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/compress/zstd_ldm.c.o
+[ 54%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/compress/zstd_opt.c.o
+[ 56%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/compress/zstdmt_compress.c.o
+[ 59%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/decompress/huf_decompress.c.o
+[ 62%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/decompress/zstd_ddict.c.o
+[ 64%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/decompress/zstd_decompress.c.o
+[ 67%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/decompress/zstd_decompress_block.c.o
+[ 70%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/dictBuilder/cover.c.o
+[ 72%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/dictBuilder/divsufsort.c.o
+[ 75%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/dictBuilder/fastcover.c.o
+[ 78%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/dictBuilder/zdict.c.o
+[ 81%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/legacy/zstd_v01.c.o
+[ 83%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/legacy/zstd_v02.c.o
+[ 86%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/legacy/zstd_v03.c.o
+[ 89%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/legacy/zstd_v04.c.o
+[ 91%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/legacy/zstd_v05.c.o
+[ 94%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/legacy/zstd_v06.c.o
+[ 97%] Building C object lib/CMakeFiles/libzstd_static.dir/home/runner/work/zandoom-web/zandoom-web/zstd/lib/legacy/zstd_v07.c.o
+[100%] Linking C static library libzstd.a
+[100%] Built target libzstd_static
+Install the project...
+-- Install configuration: "Release"
+-- Installing: /home/runner/work/zandoom-web/zandoom-web/prefix/lib/cmake/zstd/zstdTargets.cmake
+-- Installing: /home/runner/work/zandoom-web/zandoom-web/prefix/lib/cmake/zstd/zstdTargets-release.cmake
+-- Installing: /home/runner/work/zandoom-web/zandoom-web/prefix/lib/cmake/zstd/zstdConfig.cmake
+-- Installing: /home/runner/work/zandoom-web/zandoom-web/prefix/lib/cmake/zstd/zstdConfigVersion.cmake
+-- Installing: /home/runner/work/zandoom-web/zandoom-web/prefix/lib/pkgconfig/libzstd.pc
+-- Installing: /home/runner/work/zandoom-web/zandoom-web/prefix/include/zdict.h
+-- Installing: /home/runner/work/zandoom-web/zandoom-web/prefix/include/zstd.h
+-- Installing: /home/runner/work/zandoom-web/zandoom-web/prefix/include/zstd_errors.h
+-- Installing: /home/runner/work/zandoom-web/zandoom-web/prefix/lib/libzstd.a

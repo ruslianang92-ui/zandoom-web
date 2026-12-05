@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: query biasa
+ok 1 - query biasa
+  ---
+  duration_ms: 5.372989
+  type: 'test'
+  ...
+# Subtest: query bersegmen
+ok 2 - query bersegmen
+  ---
+  duration_ms: 1.213717
+  type: 'test'
+  ...
+# Subtest: hanya file wajib diunduh, MD5 dicek, keluar menghapus
+ok 3 - hanya file wajib diunduh, MD5 dicek, keluar menghapus
+  ---
+  duration_ms: 100.971367
+  type: 'test'
+  ...
+# Subtest: relay WebSocket meneruskan paket dua arah
+ok 4 - relay WebSocket meneruskan paket dua arah
+  ---
+  duration_ms: 9.103822
+  type: 'test'
+  ...
+# Subtest: website lain dan nama file berbahaya ditolak
+ok 5 - website lain dan nama file berbahaya ditolak
+  ---
+  duration_ms: 9.507273
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 249.482806

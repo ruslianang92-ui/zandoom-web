@@ -1,0 +1,121 @@
+configure: cmake -S gl4es -B gl4es-build -DCMAKE_BUILD_TYPE=Release -DNOX11=ON -DNOEGL=ON -DSTATICLIB=ON -DCMAKE_TOOLCHAIN_FILE=/home/runner/work/_temp/e181ab80-d4c8-43ab-89a2-ea174cbeb5f9/emsdk-main/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake -DCMAKE_CROSSCOMPILING_EMULATOR=/home/runner/work/_temp/e181ab80-d4c8-43ab-89a2-ea174cbeb5f9/emsdk-main/node/24.19.0_64bit/bin/node
+-- Looking for backtrace
+-- Looking for backtrace - not found
+-- Performing Test SUPPORTS_GNU11
+-- Performing Test SUPPORTS_GNU11 - Success
+-- Performing Test SUPPORTS_UNWIND_TABLES
+-- Performing Test SUPPORTS_UNWIND_TABLES - Success
+-- Not on Linux: building without GLX support.
+-- Configuring done (1.8s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/runner/work/zandoom-web/zandoom-web/gl4es-build
+[  1%] Building C object src/CMakeFiles/GL.dir/gl/accum.c.o
+[  2%] Building C object src/CMakeFiles/GL.dir/gl/arbconverter.c.o
+[  5%] Building C object src/CMakeFiles/GL.dir/gl/arbhelper.c.o
+[  5%] Building C object src/CMakeFiles/GL.dir/gl/arbgenerator.c.o
+[  7%] Building C object src/CMakeFiles/GL.dir/gl/arbparser.c.o
+[  8%] Building C object src/CMakeFiles/GL.dir/gl/array.c.o
+[  9%] Building C object src/CMakeFiles/GL.dir/gl/blit.c.o
+[ 11%] Building C object src/CMakeFiles/GL.dir/gl/blend.c.o
+[ 12%] Building C object src/CMakeFiles/GL.dir/gl/buffers.c.o
+[ 14%] Building C object src/CMakeFiles/GL.dir/gl/build_info.c.o
+[ 15%] Building C object src/CMakeFiles/GL.dir/gl/debug.c.o
+[ 16%] Building C object src/CMakeFiles/GL.dir/gl/decompress.c.o
+[ 18%] Building C object src/CMakeFiles/GL.dir/gl/depth.c.o
+[ 19%] Building C object src/CMakeFiles/GL.dir/gl/directstate.c.o
+[ 21%] Building C object src/CMakeFiles/GL.dir/gl/drawing.c.o
+[ 22%] Building C object src/CMakeFiles/GL.dir/gl/enable.c.o
+[ 23%] Building C object src/CMakeFiles/GL.dir/gl/envvars.c.o
+[ 25%] Building C object src/CMakeFiles/GL.dir/gl/eval.c.o
+[ 26%] Building C object src/CMakeFiles/GL.dir/gl/face.c.o
+[ 28%] Building C object src/CMakeFiles/GL.dir/gl/fog.c.o
+[ 29%] Building C object src/CMakeFiles/GL.dir/gl/fpe.c.o
+[ 30%] Building C object src/CMakeFiles/GL.dir/gl/fpe_cache.c.o
+[ 32%] Building C object src/CMakeFiles/GL.dir/gl/fpe_shader.c.o
+/home/runner/work/zandoom-web/zandoom-web/gl4es/src/gl/fpe_shader.c:919:21: warning: logical not is only applied to the left hand side of this bitwise operator [-Wlogical-not-parentheses]
+  919 |             if(t && !need->need_texs&(1<<i))
+      |                     ^               ~
+/home/runner/work/zandoom-web/zandoom-web/gl4es/src/gl/fpe_shader.c:919:21: note: add parentheses after the '!' to evaluate the bitwise operator first
+  919 |             if(t && !need->need_texs&(1<<i))
+      |                     ^                      
+      |                      (                     )
+/home/runner/work/zandoom-web/zandoom-web/gl4es/src/gl/fpe_shader.c:919:21: note: add parentheses around left hand side expression to silence this warning
+  919 |             if(t && !need->need_texs&(1<<i))
+      |                     ^               
+      |                     (               )
+[ 33%] Building C object src/CMakeFiles/GL.dir/gl/framebuffers.c.o
+1 warning generated.
+[ 35%] Building C object src/CMakeFiles/GL.dir/gl/gl_lookup.c.o
+[ 36%] Building C object src/CMakeFiles/GL.dir/gl/getter.c.o
+[ 38%] Building C object src/CMakeFiles/GL.dir/gl/gl4es.c.o
+/home/runner/work/zandoom-web/zandoom-web/gl4es/src/gl/getter.c:972:45: warning: implicit conversion from 'long' to 'GLfloat' (aka 'float') changes value from 2147483647 to 2147483648 [-Wimplicit-const-int-float-conversion]
+  972 |             params[0] = glstate->depth.Near*2147483647l;
+      |                                            ~^~~~~~~~~~~
+/home/runner/work/zandoom-web/zandoom-web/gl4es/src/gl/getter.c:973:44: warning: implicit conversion from 'long' to 'GLfloat' (aka 'float') changes value from 2147483647 to 2147483648 [-Wimplicit-const-int-float-conversion]
+  973 |             params[1] = glstate->depth.Far*2147483647l;
+      |                                           ~^~~~~~~~~~~
+2 warnings generated.
+[ 39%] Building C object src/CMakeFiles/GL.dir/gl/glstate.c.o
+[ 40%] Building C object src/CMakeFiles/GL.dir/gl/hint.c.o
+[ 42%] Building C object src/CMakeFiles/GL.dir/gl/init.c.o
+[ 43%] Building C object src/CMakeFiles/GL.dir/gl/light.c.o
+[ 45%] Building C object src/CMakeFiles/GL.dir/gl/line.c.o
+[ 46%] Building C object src/CMakeFiles/GL.dir/gl/list.c.o
+[ 47%] Building C object src/CMakeFiles/GL.dir/gl/listdraw.c.o
+[ 49%] Building C object src/CMakeFiles/GL.dir/gl/listrl.c.o
+[ 50%] Building C object src/CMakeFiles/GL.dir/gl/loader.c.o
+[ 52%] Building C object src/CMakeFiles/GL.dir/gl/logs.c.o
+[ 53%] Building C object src/CMakeFiles/GL.dir/gl/matrix.c.o
+[ 54%] Building C object src/CMakeFiles/GL.dir/gl/matvec.c.o
+[ 56%] Building C object src/CMakeFiles/GL.dir/gl/oldprogram.c.o
+[ 57%] Building C object src/CMakeFiles/GL.dir/gl/pixel.c.o
+[ 59%] Building C object src/CMakeFiles/GL.dir/gl/planes.c.o
+[ 60%] Building C object src/CMakeFiles/GL.dir/gl/pointsprite.c.o
+[ 61%] Building C object src/CMakeFiles/GL.dir/gl/preproc.c.o
+[ 63%] Building C object src/CMakeFiles/GL.dir/gl/program.c.o
+[ 64%] Building C object src/CMakeFiles/GL.dir/gl/queries.c.o
+[ 66%] Building C object src/CMakeFiles/GL.dir/gl/raster.c.o
+[ 67%] Building C object src/CMakeFiles/GL.dir/gl/samplers.c.o
+[ 69%] Building C object src/CMakeFiles/GL.dir/gl/render.c.o
+[ 70%] Building C object src/CMakeFiles/GL.dir/gl/shader.c.o
+/home/runner/work/zandoom-web/zandoom-web/gl4es/src/gl/render.c:24:112: warning: implicit conversion from 'int' to 'GLfloat' (aka 'float') changes value from 2147483647 to 2147483648 [-Wimplicit-const-int-float-conversion]
+   24 |                 glstate->selectbuf.buffer[glstate->selectbuf.pos+1] = (unsigned int)(glstate->selectbuf.zmin * INT_MAX );
+      |                                                                                                              ~ ^~~~~~~
+/home/runner/work/_temp/e181ab80-d4c8-43ab-89a2-ea174cbeb5f9/emsdk-main/upstream/lib/clang/20/include/limits.h:50:19: note: expanded from macro 'INT_MAX'
+   50 | #define INT_MAX   __INT_MAX__
+      |                   ^~~~~~~~~~~
+<built-in>:60:21: note: expanded from macro '__INT_MAX__'
+   60 | #define __INT_MAX__ 2147483647
+      |                     ^~~~~~~~~~
+/home/runner/work/zandoom-web/zandoom-web/gl4es/src/gl/render.c:26:112: warning: implicit conversion from 'int' to 'GLfloat' (aka 'float') changes value from 2147483647 to 2147483648 [-Wimplicit-const-int-float-conversion]
+   26 |                 glstate->selectbuf.buffer[glstate->selectbuf.pos+2] = (unsigned int)(glstate->selectbuf.zmax * INT_MAX );
+      |                                                                                                              ~ ^~~~~~~
+/home/runner/work/_temp/e181ab80-d4c8-43ab-89a2-ea174cbeb5f9/emsdk-main/upstream/lib/clang/20/include/limits.h:50:19: note: expanded from macro 'INT_MAX'
+   50 | #define INT_MAX   __INT_MAX__
+      |                   ^~~~~~~~~~~
+<built-in>:60:21: note: expanded from macro '__INT_MAX__'
+   60 | #define __INT_MAX__ 2147483647
+      |                     ^~~~~~~~~~
+[ 71%] Building C object src/CMakeFiles/GL.dir/gl/shaderconv.c.o
+2 warnings generated.
+[ 73%] Building C object src/CMakeFiles/GL.dir/gl/shader_hacks.c.o
+[ 74%] Building C object src/CMakeFiles/GL.dir/gl/stack.c.o
+[ 76%] Building C object src/CMakeFiles/GL.dir/gl/stencil.c.o
+[ 77%] Building C object src/CMakeFiles/GL.dir/gl/string_utils.c.o
+[ 78%] Building C object src/CMakeFiles/GL.dir/gl/stubs.c.o
+[ 80%] Building C object src/CMakeFiles/GL.dir/gl/texenv.c.o
+[ 81%] Building C object src/CMakeFiles/GL.dir/gl/texgen.c.o
+[ 83%] Building C object src/CMakeFiles/GL.dir/gl/texture.c.o
+[ 84%] Building C object src/CMakeFiles/GL.dir/gl/texture_compressed.c.o
+[ 85%] Building C object src/CMakeFiles/GL.dir/gl/texture_params.c.o
+[ 87%] Building C object src/CMakeFiles/GL.dir/gl/texture_read.c.o
+[ 88%] Building C object src/CMakeFiles/GL.dir/gl/texture_3d.c.o
+[ 90%] Building C object src/CMakeFiles/GL.dir/gl/uniform.c.o
+[ 91%] Building C object src/CMakeFiles/GL.dir/gl/vertexattrib.c.o
+[ 92%] Building C object src/CMakeFiles/GL.dir/gl/wrap/gl4eswraps.c.o
+[ 94%] Building C object src/CMakeFiles/GL.dir/gl/wrap/gles.c.o
+[ 95%] Building C object src/CMakeFiles/GL.dir/gl/wrap/glstub.c.o
+[ 97%] Building C object src/CMakeFiles/GL.dir/gl/math/matheval.c.o
+[ 98%] Building C object src/CMakeFiles/GL.dir/glx/hardext.c.o
+[100%] Linking C static library /home/runner/work/zandoom-web/zandoom-web/gl4es/lib/libGL.a
+[100%] Built target GL

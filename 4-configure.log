@@ -1,0 +1,95 @@
+configure: cmake -S zan -B build-web -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS_RELEASE=-O3 -DNDEBUG" "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG" -DIMPORT_EXECUTABLES=/home/runner/work/zandoom-web/zandoom-web/native/ImportExecutables.cmake -DNO_ASM=ON -DNO_STRIP=ON -DNO_SOUND=ON -DNO_GL=OFF -DNO_GTK=ON -DRELEASE_WITH_DEBUG_FILE=OFF -DFORCE_INTERNAL_ZLIB=ON -DFORCE_INTERNAL_BZIP2=ON -DFORCE_INTERNAL_JPEG=ON -DSDL_INCLUDE_DIR=/home/runner/work/_temp/e181ab80-d4c8-43ab-89a2-ea174cbeb5f9/emsdk-main/upstream/emscripten/cache/sysroot/include/SDL -DSDL_LIBRARY=-lSDL -DOPENSSL_ROOT_DIR=/home/runner/work/zandoom-web/zandoom-web/prefix -DOPENSSL_INCLUDE_DIR=/home/runner/work/zandoom-web/zandoom-web/prefix/include -DOPENSSL_CRYPTO_LIBRARY=/home/runner/work/zandoom-web/zandoom-web/prefix/lib/libcrypto.a -DOPENSSL_SSL_LIBRARY=/home/runner/work/zandoom-web/zandoom-web/prefix/lib/libssl.a -DOpenGL_GL_PREFERENCE=LEGACY -DOPENGL_INCLUDE_DIR=/home/runner/work/zandoom-web/zandoom-web/prefix/glinclude -DOPENGL_gl_LIBRARY=/home/runner/work/zandoom-web/zandoom-web/prefix/lib/libzangl.a -DOPENGL_glu_LIBRARY=/home/runner/work/zandoom-web/zandoom-web/prefix/lib/libzanglu.a -DZSTD_INCLUDE_DIR=/home/runner/work/zandoom-web/zandoom-web/prefix/include -DZSTD_LIBRARY=/home/runner/work/zandoom-web/zandoom-web/prefix/lib/libzstd.a "-DCMAKE_C_FLAGS=-I/home/runner/work/zandoom-web/zandoom-web/prefix/glinclude -I/home/runner/work/zandoom-web/zandoom-web/prefix/include -fexceptions" "-DCMAKE_CXX_FLAGS=-I/home/runner/work/zandoom-web/zandoom-web/prefix/glinclude -I/home/runner/work/zandoom-web/zandoom-web/prefix/include -fexceptions" "-DCMAKE_EXE_LINKER_FLAGS=/home/runner/work/zandoom-web/zandoom-web/prefix/lib/stubs.o /home/runner/work/zandoom-web/zandoom-web/prefix/lib/libfts.a -fexceptions -sUSE_SDL=1 -sFULL_ES2=1 -sALLOW_MEMORY_GROWTH=1 -sFORCE_FILESYSTEM=1 -lidbfs.js -sASYNCIFY -sASYNCIFY_STACK_SIZE=1048576 -sSTACK_SIZE=5MB -sINITIAL_MEMORY=256MB -sMODULARIZE -sEXPORT_NAME=createZandronum -sENVIRONMENT=web -sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain" -DCMAKE_FIND_ROOT_PATH=/home/runner/work/zandoom-web/zandoom-web/prefix -DCMAKE_TOOLCHAIN_FILE=/home/runner/work/_temp/e181ab80-d4c8-43ab-89a2-ea174cbeb5f9/emsdk-main/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake -DCMAKE_CROSSCOMPILING_EMULATOR=/home/runner/work/_temp/e181ab80-d4c8-43ab-89a2-ea174cbeb5f9/emsdk-main/node/24.19.0_64bit/bin/node
+CMake Deprecation Warning at CMakeLists.txt:2 (cmake_minimum_required):
+  Compatibility with CMake < 3.10 will be removed from a future version of
+  CMake.
+
+  Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+  to tell CMake that the project requires at least <min> but has been updated
+  to work with policies introduced by <max> or earlier.
+
+
+-- Could NOT find BZip2 (missing: BZIP2_LIBRARIES BZIP2_INCLUDE_DIR) 
+-- Could NOT find JPEG (missing: JPEG_LIBRARY JPEG_INCLUDE_DIR) 
+-- Could NOT find ZLIB (missing: ZLIB_LIBRARY ZLIB_INCLUDE_DIR) 
+-- Could NOT find GME (missing: GME_LIBRARIES GME_INCLUDE_DIR) 
+-- Using internal zlib
+-- Looking for sys/types.h
+-- Looking for sys/types.h - found
+-- Looking for stdint.h
+-- Looking for stdint.h - found
+-- Looking for stddef.h
+-- Looking for stddef.h - found
+-- Check size of off64_t
+-- Check size of off64_t - done
+-- Looking for fseeko
+-- Looking for fseeko - found
+-- Looking for unistd.h
+-- Looking for unistd.h - found
+-- Using internal jpeg library
+-- Using internal bzip2 library
+-- Using internal gme library
+-- Performing Test HAVE_NO_ARRAY_BOUNDS
+-- Performing Test HAVE_NO_ARRAY_BOUNDS - Success
+-- Looking for gettimeofday
+-- Looking for gettimeofday - found
+-- Performing Test CAN_DO_CPP14
+-- Performing Test CAN_DO_CPP14 - Success
+-- Looking for strnicmp
+-- Looking for strnicmp - not found
+-- Looking for itoa
+-- Looking for itoa - not found
+-- Performing Test DUMB_CAN_USE_SSE
+-- Performing Test DUMB_CAN_USE_SSE - Failed
+-- Found PkgConfig: /usr/bin/pkg-config (found version "1.8.1")
+-- Found OpenGL: /home/runner/work/zandoom-web/zandoom-web/prefix/lib/libzangl.a
+CMake Warning (dev) at src/CMakeLists.txt:16 (find_package):
+  Policy CMP0148 is not set: The FindPythonInterp and FindPythonLibs modules
+  are removed.  Run "cmake --help-policy CMP0148" for policy details.  Use
+  the cmake_policy command to set the policy and suppress this warning.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+-- Found PythonInterp: /usr/bin/python3 (found suitable version "3.12.3", minimum required is "3")
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Found SDL: -lSDL (found version "1.3.0")
+-- Could NOT find FluidSynth (missing: FLUIDSYNTH_LIBRARIES FLUIDSYNTH_INCLUDE_DIR) 
+-- Performing Test CAN_DO_MFPMATH
+-- Performing Test CAN_DO_MFPMATH - Failed
+-- Performing Test CAN_DO_ARCHSSE2
+-- Performing Test CAN_DO_ARCHSSE2 - Failed
+-- Looking for filelength
+-- Looking for filelength - not found
+-- Looking for strupr
+-- Looking for strupr - found
+-- Looking for stricmp
+-- Looking for stricmp - not found
+-- Looking for clock_gettime in rt
+-- Looking for clock_gettime in rt - found
+-- Performing Test HAS_VA_COPY
+-- Performing Test HAS_VA_COPY - Success
+-- Fluid synth libs: FLUIDSYNTH_LIBRARIES-NOTFOUND
+-- Found OpenSSL: /home/runner/work/zandoom-web/zandoom-web/prefix/lib/libcrypto.a (found version "3.0.15")
+CMake Warning (dev) in CMakeLists.txt:
+  A logical block opening on the line
+
+    /home/runner/work/zandoom-web/zandoom-web/zan/CMakeLists.txt:266 (if)
+
+  closes on the line
+
+    /home/runner/work/zandoom-web/zandoom-web/zan/CMakeLists.txt:268 (endif)
+
+  with mis-matching arguments.
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+-- Configuring done (13.9s)
+-- Generating done (0.1s)
+CMake Warning:
+  Manually-specified variables were not used by the project:
+
+    ZSTD_INCLUDE_DIR
+    ZSTD_LIBRARY
+
+
+-- Build files have been written to: /home/runner/work/zandoom-web/zandoom-web/build-web
